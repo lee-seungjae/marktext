@@ -290,7 +290,7 @@
   "cjkEmphasis": {
     "description": "Markdown-Enable CJK emphasis compatibility, a CommonMark syntax extension.",
     "type": "boolean",
-    "default": true
+    "default": false
   },
   "superSubScript": {
     "description": "Markdown-Enable pandoc's markdown extension superscript and subscript.",

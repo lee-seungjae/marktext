@@ -200,7 +200,7 @@ export const usePreferencesStore = defineStore('preferences', {
     tabSize: 4,
     listIndentation: 1,
     frontmatterType: '-',
-    cjkEmphasis: true,
+    cjkEmphasis: false,
     superSubScript: false,
     footnote: false,
     texMathDollars: true,

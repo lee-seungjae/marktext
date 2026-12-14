@@ -33,6 +33,23 @@ async function pasteBitmap(app: ElectronApplication, page: Page) {
   await page.keyboard.press('ControlOrMeta+v')
 }
 
+for (const optIn of [false, true]) {
+  test(`Korean emphasis follows CommonMark unless CJK compatibility is enabled (opt-in ${optIn})`, async() => {
+    const source = '**[확인]**을 누르세요.\n\n[**확인**]을 누르세요.'
+    const options = optIn ? { preferences: { cjkEmphasis: true } } : {}
+    const { app, page, filePath } = await launchWithMarkdown(source, options)
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await expect(paragraphs.nth(1).locator('strong')).toHaveText('확인')
+      await expect(paragraphs.first().locator('strong')).toHaveCount(optIn ? 1 : 0)
+      await saveWithShortcut(app, page)
+      expect(readFileSync(filePath, 'utf8')).toBe(source)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
 test('opens a file, edits across modes and saves a clipboard PNG next to the document', async() => {
   const original = 'Hello\r\nWorld\r\n\r\n한글\r\n문단'
   const { app, page, filePath } = await launchWithMarkdown(original)

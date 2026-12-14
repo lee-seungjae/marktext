@@ -1,0 +1,181 @@
+name: Build and test MarkText for macOS
+
+on:
+  push:
+    branches: ['release/macos-v0.24.0-github.2']
+    paths: ['.github/workflows/mac-github-editing.yml']
+
+env:
+  SOURCE: 27e73941de89fe6afba64ca023ebeaa2a3f1d50b
+  TAG: v0.24.0-github.2
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: github.repository == 'lee-seungjae/marktext'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: arm64
+            cpu: arm64
+          - os: macos-15-intel
+            arch: x64
+            cpu: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      CPU: ${{ matrix.cpu }}
+      DMG: MarkText-GitHub-mac-${{ matrix.arch }}.dmg
+      CXXFLAGS: -std=gnu++20 -stdlib=libc++
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Verify release source and native processor
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(uname -m)" = "$CPU"
+          sw_vers
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+      - name: Prepare Electron and native modules
+        env:
+          npm_config_user_agent: pnpm
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm tsx scripts/postinstall.ts
+      - name: Package the app with the original MIT license and ad hoc signature
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cp LICENSE packages/desktop/static/LICENSE.MarkText.txt
+          pnpm run "build:mac:$ARCH" --config.mac.identity=- --config.mac.entitlements=build/mac/entitlements.mac.plist
+          mv "dist/marktext-mac-$ARCH-0.24.0.dmg" "$DMG"
+          shasum -a 256 "$DMG" | tee "$DMG.sha256"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: |
+            MarkText-GitHub-mac-*.dmg
+            MarkText-GitHub-mac-*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Verify the disk image, copy the app and check its signature
+        run: |
+          set -euo pipefail
+          hdiutil verify "$DMG"
+          volume="$RUNNER_TEMP/marktext-mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$DMG"
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$RUNNER_TEMP/MarkText.app"
+          ditto "$volume/MarkText.app" "$app"
+          cmp LICENSE "$app/Contents/Resources/static/LICENSE.MarkText.txt"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = '0.24.0'
+          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          file "$exe"
+          test "$(lipo -archs "$exe")" = "$CPU"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app"
+          echo "APP_EXE=$exe" >> "$GITHUB_ENV"
+      - name: Open a Korean path, edit and save from the packaged app
+        working-directory: packages/desktop
+        run: |
+          node <<'JS'
+          const { chromium } = require('playwright')
+          const { spawn } = require('node:child_process')
+          const { join } = require('node:path')
+          const fs = require('node:fs')
+          const { setTimeout: pause } = require('node:timers/promises')
+          const folder = fs.mkdtempSync(join(process.env.RUNNER_TEMP, '한글 저장소 '))
+          const profile = join(folder, 'profile')
+          const file = join(folder, '디자인 문서.md')
+          fs.mkdirSync(profile)
+          fs.writeFileSync(join(profile, 'preferences.json'), JSON.stringify({autoSave:true, autoSaveDelay:1000}))
+          fs.writeFileSync(file, '한글\n문서')
+          const app = spawn(process.env.APP_EXE, ['--user-data-dir', profile, '--remote-debugging-port=19281', file], {stdio:'inherit'})
+          async function check() {
+            let browser
+            try {
+              for (let i=0; i<50 && app.exitCode===null; i++) {
+                try {
+                  const res=await fetch('http://127.0.0.1:19281/json/list')
+                  if ((await res.json()).some(p=>p.type==='page' && p.url.startsWith('file:'))) break
+                } catch {}
+                await pause(500)
+              }
+              if (app.exitCode!==null) throw Error('App exited early: '+app.exitCode)
+              browser=await chromium.connectOverCDP('http://127.0.0.1:19281', {timeout:12000})
+              const page=browser.contexts()[0].pages().find(p=>p.url().startsWith('file:'))
+              if (!page) throw Error('Missing app window')
+              await page.waitForFunction(()=>document.querySelector('.mu-paragraph-content')?.textContent==='한글 문서',null,{timeout:20000})
+              console.log('PASS: Korean path and soft line break',await page.title())
+              await page.locator('.mu-paragraph-content').first().evaluate(el=>{
+                const root=el.closest('.mu-editor')
+                root.focus()
+                const range=document.createRange()
+                range.selectNodeContents(el)
+                range.collapse(false)
+                const sel=window.getSelection()
+                sel.removeAllRanges()
+                sel.addRange(range)
+                document.dispatchEvent(new Event('selectionchange'))
+                root.dispatchEvent(new KeyboardEvent('keyup',{key:'ArrowRight',bubbles:true}))
+              })
+              await pause(300)
+              await page.keyboard.press('Shift+Enter')
+              await page.keyboard.insertText('가')
+              await page.keyboard.press('Enter')
+              await page.keyboard.press('Enter')
+              await page.keyboard.insertText('나')
+              const expected='한글 문서  \n가\n\n&nbsp;\n\n나'
+              for(let i=0;i<40;i++){
+                if(fs.readFileSync(file,'utf8')===expected){
+                  console.log('PASS: Shift+Enter, repeated Enter, Korean text and autosave',JSON.stringify(expected))
+                  return
+                }
+                await pause(300)
+              }
+              throw Error('Unexpected file content: '+JSON.stringify(fs.readFileSync(file,'utf8')))
+            } finally {
+              if (browser) await browser.close()
+              if(app.exitCode===null) app.kill()
+            }
+          }
+          check().then(()=>process.exit(0)).catch(e=>{console.error(e);process.exit(1)})
+          JS
+
+  attach:
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: dmg-*
+          merge-multiple: true
+      - name: Append only verified macOS files to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          gh api "repos/$GH_REPO/releases/482353249" | jq -e --arg tag "$TAG" --arg sha "$SOURCE" '
+            .tag_name == $tag and .target_commitish == $sha and .draft == false and
+            ([.assets[].id] | sort) == [881964902,881964906]'
+          cat MarkText-GitHub-mac-{arm64,x64}.dmg.sha256 | tee SHA256SUMS-macOS.txt
+          sha256sum -c SHA256SUMS-macOS.txt
+          gh release upload "$TAG" MarkText-GitHub-mac-{arm64,x64}.dmg SHA256SUMS-macOS.txt

@@ -1633,8 +1633,7 @@ class Format extends Content {
         const { start, end } = this.getCursor()!;
         this.text
             = `${oldText.substring(0, start.offset)}\n${oldText.substring(end.offset)}`;
-        const offset = start.offset + 1;
-        this.setCursor(offset, offset, true);
+        this.setCursor(start.offset + 1, end.offset + 1, true);
     }
 
     // Markdown ends a paragraph at a blank line, so Shift+Enter must not leave an
@@ -1649,10 +1648,7 @@ class Format extends Content {
             return false;
 
         this.muya.editor.history.markInputBoundary('insertParagraph', '\n');
-        const previous = head.substring(0, lineStart);
-        const before = this.blockName === 'paragraph.content' && this.muya.options.githubParagraphBreaks
-            ? previous
-            : stripHardBreakMarker(previous);
+        const before = stripHardBreakMarker(head.substring(0, lineStart));
         const after = text.substring(end.offset).replace(/^[ \t]*\n/, '');
         this.text = before + after;
         this.setCursor(before.length, before.length, true);

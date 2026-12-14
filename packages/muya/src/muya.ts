@@ -5,8 +5,9 @@ import type { Listener, TEventListener } from './event/types';
 import type { ILocale } from './i18n/types';
 import type { IReplaceOption, ISearchOption } from './search/types';
 import type { IIndexCursor } from './selection/offsetCursor';
-import type { IAnchorFocusInfo, TSelectionState } from './selection/types';
+import type { TSelectionState } from './selection/types';
 import type { ITocItem } from './state/getTOC';
+import type { PendingEnd } from './state/sourceBlocks';
 import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TState } from './state/types';
 import type { IMuyaOptions, Nullable } from './types';
 import Format from './block/base/format';
@@ -30,6 +31,7 @@ import {
     injectSentinels,
     injectStateSentinels,
     locateSentinelOffsets,
+    remapSentinels,
     resolveSentinelCursor,
 } from './selection/offsetCursor';
 import { createTextSelectionState } from './selection/state';
@@ -392,16 +394,24 @@ export class Muya {
         return this.editor.searchModule.replace(replaceValue, opt);
     }
 
-    setContent(content: TState[] | string, autoFocus = false, emptyParagraphs?: readonly number[]) {
+    getPendingEnd() {
+        return this._sourceBlocks?.pendingEnd(this.editor.jsonState.rawState);
+    }
+
+    setContent(content: TState[] | string, autoFocus = false, pending?: PendingEnd) {
         let model = content;
-        if (this.options.githubParagraphBreaks && typeof content === 'string' && emptyParagraphs?.length) {
-            // Restore tab-local typing positions before applying the saved selection and history.
-            model = content ? this.editor.jsonState.markdownToState(content) : [];
-            for (const index of emptyParagraphs)
-                model.splice(index, 0, { name: 'paragraph', text: '' });
+        if (pending && typeof content === 'string' && this.options.githubParagraphBreaks) {
+            model = this.editor.jsonState.markdownToState(content);
+            this._sourceBlocks = new SourceBlocks(content, model, this.options);
+            const last = model.at(-1);
+            if (pending === 'paragraph')
+                model.push({ name: 'paragraph', text: '' });
+            else if (last?.name === 'paragraph')
+                last.text += '\n';
         }
         this.runDocumentUpdate(() => this.editor.setContent(model, autoFocus && !this.isReadOnly));
-        this._rememberSource(content);
+        if (model === content)
+            this._rememberSource(content);
         this._refreshReadingPresentation();
     }
 
@@ -1175,17 +1185,6 @@ export class Muya {
         return this.setSelection(cursor);
     }
 
-    // A typing position with no source text maps to the nearest document edge.
-    private _sourcePoint(point: IAnchorFocusInfo): IAnchorFocusInfo {
-        const { block } = point;
-        if (!this.options.githubParagraphBreaks || block.text || block.blockName !== 'paragraph.content' || !block.parent?.isOutMostBlock)
-            return point;
-
-        const previous = block.previousContentInContext();
-        const target = previous ?? block.nextContentInContext();
-        return target ? { block: target, offset: previous?.text.length ?? 0, path: target.path } : point;
-    }
-
     /**
      * Read the selection as source-mode line/ch positions without changing the
      * document or undo history. Returns null when it cannot be located.
@@ -1198,7 +1197,7 @@ export class Muya {
         // Serialize sentinels in a cloned state because the tree has no source-line map.
         const sentinelState = injectStateSentinels(
             this.editor.jsonState.getState(),
-            createTextSelectionState(this._sourcePoint(selection.anchor), this._sourcePoint(selection.focus)),
+            createTextSelectionState(selection.anchor, selection.focus),
         );
         if (!sentinelState)
             return null;
@@ -1207,7 +1206,10 @@ export class Muya {
             ? this._sourceBlocks.serialize(sentinelState, this.options, this.editor.jsonState.rawState)
             : this.editor.jsonState.getMarkdownFromState(sentinelState);
 
-        return locateSentinelOffsets(sentinelMarkdown);
+        // A pending EOF position has no corresponding line in the file.
+        return locateSentinelOffsets(this.getPendingEnd()
+            ? remapSentinels(sentinelMarkdown, this.getMarkdown(true))
+            : sentinelMarkdown);
     }
 
     private _handleGithubAlertParagraph(block: Parent, label: string | undefined): boolean {

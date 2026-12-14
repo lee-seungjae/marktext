@@ -382,7 +382,7 @@ export class MarkdownToState {
                 value = token.text;
                 state = {
                     name: 'paragraph' as const,
-                    text: this._options.githubParagraphBreaks ? normalizeParagraphBreaks(value, this._options) : value,
+                    text: this._options.githubParagraphBreaks ? normalizeParagraphBreaks(value, this._options, parentList.length === 1) : value,
                 };
                 parentList[0].push(state);
                 break;

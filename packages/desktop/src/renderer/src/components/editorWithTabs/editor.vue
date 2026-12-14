@@ -286,7 +286,10 @@ let switchLanguageCommand: SpellcheckerLanguageCommand | null = null
 let scrollHandler: ((e: Event) => void) | null = null
 
 // Keep engine undo history per tab; the store uses a separate save-tracking history shape.
-const engineHistoryByTab = new Map<string, ISerializedHistory & { emptyParagraphs?: number[] }>()
+type TabHistory = ISerializedHistory & {
+  pending?: { markdown: string, end: NonNullable<ReturnType<Muya['getPendingEnd']>> }
+}
+const engineHistoryByTab = new Map<string, TabHistory>()
 
 const headingFoldsByTab = new Map<string, { markdown: string; folds: IHeadingFoldState[] }>()
 
@@ -757,7 +760,7 @@ watch(
         // Capture the block-key caret too (same fresh selection getCursorOffset
         // reads) so the post-handoff undo can restore it — see
         // `preSourceModeSelection`.
-        preSourceModeSelection = editor.value.getSelection()
+        preSourceModeSelection = editor.value.getSelectionState()
       }
     }
   },
@@ -1512,6 +1515,7 @@ const setMarkdownToEditor = (payload: unknown) => {
 }
 
 interface FileChangePayload {
+  sameSourceCaret?: boolean
   reason?: string
   id?: string
   markdown?: string
@@ -1534,6 +1538,7 @@ const handleFileChange = (payload: unknown) => {
     history: payloadHistory,
     scrollTop,
     isReload,
+    sameSourceCaret,
     reason
   } = (payload ?? {}) as FileChangePayload
   if (!editor.value) return
@@ -1563,7 +1568,12 @@ const handleFileChange = (payload: unknown) => {
       reason === 'source-handoff' ||
       (isIndexCursor(muyaIndexCursor) && !newCursor && payloadHistory == null)
 
-    if (isSourceModeHandoff) {
+    const pending = id && id === renderedDocumentId ? engineHistoryByTab.get(id)?.pending : undefined
+    if (isSourceModeHandoff && pending?.markdown === newMarkdown && sameSourceCaret && preSourceModeSelection) {
+      // Looking at the source must not commit an unfinished last line or add an undo step.
+      editor.value.setSelection(preSourceModeSelection)
+      preSourceModeSelection = null
+    } else if (isSourceModeHandoff) {
       // Record source edits as one undo boundary; remap the caret even when content is unchanged.
       loadingContent = true
       try {
@@ -1600,7 +1610,8 @@ const handleFileChange = (payload: unknown) => {
     } else {
       // setContent clears history; restore this tab’s engine history after replacing its document.
       const savedEngineHistory = id ? engineHistoryByTab.get(id) : undefined
-      editor.value.setContent(newMarkdown, false, savedEngineHistory?.emptyParagraphs)
+      const savedEnd = savedEngineHistory?.pending
+      editor.value.setContent(newMarkdown, false, savedEnd?.markdown === newMarkdown ? savedEnd.end : undefined)
       // Tab switch swaps content without firing `json-change`, so re-seed the
       // TOC (otherwise returning to an open tab keeps the other tab's TOC).
       editorStore.UPDATE_TOC(editor.value.getTOC())
@@ -1958,11 +1969,9 @@ onMounted(() => {
     renderedMarkdown = markdown
     // Persist engine undo history separately from content-based save tracking.
     const blocks = editor.value.getState()
-    // Undo operations address the live tree, including typing positions omitted from Markdown.
-    const emptyParagraphs = blocks.length > 1
-      ? blocks.flatMap((block, index) => block.name === 'paragraph' && !block.text ? [index] : [])
-      : []
-    engineHistoryByTab.set(id, { ...editor.value.getHistory(), emptyParagraphs })
+    const end = editor.value.getPendingEnd()
+    const pending = end ? { markdown, end } : undefined
+    engineHistoryByTab.set(id, { ...editor.value.getHistory(), pending })
     editorStore.LISTEN_FOR_CONTENT_CHANGE({
       id,
       markdown,

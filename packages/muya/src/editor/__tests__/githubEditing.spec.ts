@@ -58,7 +58,9 @@ describe('editing GitHub documents', () => {
     it('leaves composing Enter to the IME', () => {
         const muya = boot('한글');
         const block = caret(muya, 1);
+        block.domNode!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
         block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+        block.domNode!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
         muya.flush();
         expect(muya.getMarkdown()).toBe('한글\n');
     });
@@ -223,14 +225,16 @@ describe('logical paragraph breaks', () => {
         expect(html.match(/<br/g)).toHaveLength(2);
     });
 
-    it('keeps the literal backslash when a repeated Shift+Enter splits the paragraph', () => {
-        const muya = boot('A\\B');
-        const block = caret(muya, 2);
-        for (let i = 0; i < 2; i++) {
-            block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
-            muya.flush();
+    it('uses the upstream marker handling when a second Shift+Enter splits a paragraph', () => {
+        for (const github of [false, true]) {
+            const muya = boot('A\\B', false, github);
+            const block = caret(muya, 2);
+            for (let i = 0; i < 2; i++) {
+                block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
+                muya.flush();
+            }
+            expect(muya.getState()).toEqual([{ name: 'paragraph', text: 'A' }, { name: 'paragraph', text: 'B' }]);
         }
-        expect(muya.getMarkdown(true)).toBe('A\\\n\nB');
     });
 
     it('retains literal backslashes before a newly inserted break', () => {
@@ -297,111 +301,152 @@ describe('empty top-level paragraphs in GitHub documents', () => {
         muya.flush();
     }
 
-    it.each([1, 2, 10])('creates one insertion point for %i Enter presses', (count) => {
+    it.each([1, 2, 3, 10])('preserves the native model after %i Enters and writes only additional blanks', (count) => {
         const muya = boot('A');
         caret(muya, 1);
-        press(muya);
-        const history = muya.getHistory();
-        for (let i = 1; i < count; i++)
+        for (let i = 0; i < count; i++)
             press(muya);
+        const live = muya.getState();
+        const history = muya.getHistory();
+        const expected = `A${'\n\n&nbsp;'.repeat(count - 1)}`;
+        expect(live).toHaveLength(count + 1);
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.getState()).toEqual(live);
         expect(muya.getHistory()).toEqual(history);
-        expect(muya.getState()).toEqual([{ name: 'paragraph', text: 'A' }, { name: 'paragraph', text: '' }]);
-        expect(muya.getMarkdown(true)).toBe('A');
-        expect(muya.getMarkdown()).toBe('A\n');
         typeText(muya, 'B');
-        expect(muya.getMarkdown(true)).toBe('A\n\nB');
-        expect(boot(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe(`${expected}\n\nB`);
+        expect(marked.parse(saved, { async: false, gfm: true }).match(/<p>/g)).toHaveLength(count + 1);
+        expect(boot(saved).getState()).toEqual(muya.getState());
     });
 
-    it('leaves standalone Muya paragraph spacing unchanged when disabled', () => {
-        const muya = boot('A', false, false);
+    it.each([1, 2, 3])('keeps the upstream state and history depth after %i splits', (count) => {
+        const split = (github: boolean) => {
+            const muya = boot('AB', false, github);
+            caret(muya, 1);
+            for (let i = 0; i < count; i++)
+                press(muya);
+            return muya;
+        };
+        const original = split(false);
+        const muya = split(true);
+        expect(muya.getState()).toEqual(original.getState());
+        expect(muya.getHistory().stack.undo).toHaveLength(original.getHistory().stack.undo.length);
+        expect(original.getMarkdown()).toBe(`A${'\n\n'.repeat(count)}B\n`);
+        const saved = `A\n\n${'&nbsp;\n\n'.repeat(count - 1)}B`;
+        expect(muya.getMarkdown(true)).toBe(saved);
+        muya.undo();
+        expect(muya.getState()).toHaveLength(count);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(saved);
+        expect(boot(saved).getState()).toEqual(muya.getState());
+    });
+
+    it.each([
+        ['EE', 'A\n\n&nbsp;\n\nB'],
+        ['SS', 'A\n\nB'],
+        ['SE', 'A  \n&nbsp;\n\nB'],
+        ['ES', 'A\n\n&nbsp;  \nB'],
+        ['SSS', 'A\n\n&nbsp;  \nB'],
+    ])('preserves native Enter and Shift+Enter combinations %s through reload', (keys, expected) => {
+        const muya = boot('AB');
         caret(muya, 1);
-        press(muya);
-        press(muya);
-        typeText(muya, 'B');
-        expect(muya.getMarkdown()).toBe('A\n\n\n\nB\n');
+        for (const key of keys) {
+            const block = muya.editor.selection.getTextSelection()!.focus.block;
+            block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: key === 'S', bubbles: true }));
+            muya.flush();
+        }
+        const live = muya.getState();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(boot(expected).getState()).toEqual(live);
     });
 
-    it('keeps a blank document empty and creates no undo entry', () => {
-        const muya = boot('');
-        caret(muya, 0);
-        press(muya);
-        press(muya);
-        expect(muya.getState()).toHaveLength(1);
-        expect(muya.getHistory().stack.undo).toHaveLength(0);
-        expect(muya.getMarkdown(true)).toBe('');
-        expect(muya.getMarkdown()).toBe('');
+    it.each(['&nbsp;\n\nX', 'X\n\n&nbsp;', 'X\n\n&nbsp;\n\n&nbsp;', 'X\n\nY  \n&nbsp;'])('preserves existing boundary spacers in %j when editing elsewhere', (source) => {
+        const muya = boot(source);
+        expect(muya.getMarkdown(true)).toBe(source);
+        const page = muya.editor.scrollPage!;
+        const block = source.startsWith('X') ? page.firstContentInDescendant()! : page.lastContentInDescendant()!;
+        muya.transact(() => {
+            block.text = '한글';
+        });
+        muya.flush();
+        const edited = source.replace('X', '한글');
+        expect(muya.getMarkdown(true)).toBe(edited);
+        expect(boot(edited).getState()).toEqual(muya.getState());
     });
 
-    it('preserves source gaps, wraps and trailing newlines through temporary edits and undo', () => {
+    it('keeps an untouched blank document empty', () => {
+        for (const source of ['', '\n', '\n\n', '   \n']) {
+            const muya = boot(source);
+            expect(muya.getMarkdown(true)).toBe(source);
+        }
+    });
+
+    it('retains original wraps and line endings on both sides of inserted blanks and on undo', () => {
         const source = 'A\nB\n\n\nC\\\nD\n';
         const muya = boot(source);
         caret(muya, 3);
         press(muya);
-        press(muya);
-        expect(muya.getMarkdown(true)).toBe(source);
-        expect(muya.getMarkdown()).toBe('A B\n\nC  \nD\n');
+        expect(muya.getMarkdown(true)).toBe('A\nB\n\n&nbsp;\n\nC\\\nD\n');
         muya.undo();
-        expect(muya.getState()).toHaveLength(2);
         expect(muya.getMarkdown(true)).toBe(source);
         muya.redo();
         expect(muya.getState()).toHaveLength(3);
-        expect(muya.getMarkdown(true)).toBe(source);
         press(muya, 'Backspace');
         expect(muya.getState()).toHaveLength(2);
-        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(3);
         expect(muya.getMarkdown(true)).toBe(source);
     });
 
-    it('reuses the same gap from either side and keeps the following source cursor aligned', () => {
-        const muya = boot('A\n\nB\nC');
-        const first = caret(muya, 1);
-        press(muya);
-        first.setCursor(1, 1, true);
-        press(muya);
-        expect(muya.getState()).toHaveLength(3);
+    it('round-trips empty paragraphs through source changes and external reload', () => {
+        const source = '앞\n\n&nbsp;\n\n&nbsp;\n\n뒤';
+        const muya = boot('before');
+        muya.replaceContent(source);
+        const state = muya.getState();
+        expect(state).toEqual(['앞', '', '', '뒤'].map(text => ({ name: 'paragraph', text })));
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.setContent(source);
+        expect(muya.getState()).toEqual(state);
         const last = muya.editor.scrollPage!.lastContentInDescendant()!;
-        last.setCursor(2, 2, true);
-        const cursor = muya.getCursorOffset()!;
-        expect(cursor.focus).toEqual({ line: 3, ch: 0 });
-        expect(muya.setCursorByOffset(cursor)).toBe(true);
-        expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe('B C');
-        muya.editor.scrollPage!.lastContentInDescendant()!.setCursor(0, 0, true);
-        press(muya);
-        expect(muya.getState()).toHaveLength(3);
+        last.setCursor(1, 1, true);
+        expect(muya.getCursorOffset()?.focus).toEqual({ line: 6, ch: 1 });
+        const focus = { line: 2, ch: 3 };
+        expect(muya.setCursorByOffset({ anchor: focus, focus })).toBe(true);
         expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe('');
         typeText(muya, '한글');
-        expect(muya.getMarkdown(true)).toBe('A\n\n한글\n\nB\nC');
+        expect(muya.getMarkdown(true)).toBe('앞\n\n한글\n\n&nbsp;\n\n뒤');
     });
 
-    it('maps a trailing insertion point to the preceding text in source mode', () => {
+    it.each(['A&nbsp;B', 'A\n&nbsp;\nB', '`&nbsp;`', '```\n&nbsp;\n```', '> &nbsp;', '- &nbsp;', '<div>\n&nbsp;\n</div>'])('preserves entities outside an isolated spacer in %j', (source) => {
+        const muya = boot(source);
+        expect(JSON.stringify(muya.getState())).toContain('&nbsp;');
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it.each([
+        ['A\n\nB', 'A  \n&nbsp;  \nB'],
+        ['A\n\n\nB', 'A  \n&nbsp;  \n&nbsp;  \nB'],
+        ['A\n', 'A  \n&nbsp;'],
+        ['\nB', '&nbsp;  \nB'],
+    ])('round-trips an empty line of one paragraph %j', (text, encoded) => {
+        const muya = boot('AB\n\nother');
+        caret(muya, 0);
+        typeText(muya, text);
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe(`${encoded}\n\nother`);
+        expect(boot(saved).getState()).toEqual(muya.getState());
+    });
+
+    it('keeps a pending final break off disk and maps it to the original last line', () => {
         const muya = boot('A\nB');
-        caret(muya, 3);
-        press(muya);
+        const block = caret(muya, 3);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('A\nB');
         expect(muya.getCursorOffset()?.focus).toEqual({ line: 1, ch: 1 });
-        expect(muya.getMarkdown(true)).toBe('A\nB');
-    });
-
-    it('keeps a single leading insertion point and original source until typing', () => {
-        const muya = boot('A\nB\n');
-        caret(muya, 0);
-        press(muya);
-        press(muya);
-        expect(muya.getState()).toHaveLength(2);
-        expect(muya.getMarkdown(true)).toBe('A\nB\n');
-        typeText(muya, '앞');
-        expect(muya.getMarkdown(true)).toBe('앞\n\nA\nB\n');
-    });
-
-    it('removes a leading empty paragraph with Backspace without touching the following text', () => {
-        const muya = boot('A\nB');
-        caret(muya, 0);
-        press(muya);
-        caret(muya, 0);
-        press(muya, 'Backspace');
-        expect(muya.getState()).toEqual([{ name: 'paragraph', text: 'A B' }]);
-        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(0);
-        expect(muya.getMarkdown(true)).toBe('A\nB');
+        expect(block.text).toBe('A B\n');
+        const pending = muya.getPendingEnd();
+        muya.setContent(muya.getMarkdown(true), false, pending);
+        expect(muya.getState()).toEqual([{ name: 'paragraph', text: 'A B\n' }]);
     });
 
     it('keeps nested empty paragraphs and existing Enter behavior in quotes and lists', () => {

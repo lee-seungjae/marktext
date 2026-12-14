@@ -3,22 +3,33 @@ import { tokenEvents } from '../inline/model/traversal';
 import { parseInline } from '../inline/parser/lexer';
 import { lexBlock } from '../utils/marked/lexBlock';
 
-export function normalizeParagraphBreaks(text: string, options: Partial<IInlineFeatures>): string {
+export const BLANK_PARAGRAPH = '&nbsp;';
+
+export function normalizeParagraphBreaks(text: string, options: Partial<IInlineFeatures>, root = false): string {
+    // Lists and quotes own their empty children, including explicit entities.
+    if (root && text === BLANK_PARAGRAPH)
+        return '';
     if (!text.includes('\n'))
         return text;
 
     // Token ranges include surrounding indentation and skip code spans and HTML attributes.
     let result = '';
     let offset = 0;
+    let lineStart = true;
     for (const { token, exiting } of tokenEvents(parseInline(text, { options }))) {
         if (exiting || (token.type !== 'soft_line_break' && token.type !== 'hard_line_break'))
             continue;
 
-        result += text.slice(offset, token.range.start);
-        result += token.type === 'hard_line_break' ? '\n' : ' ';
+        const line = text.slice(offset, token.range.start);
+        const hard = token.type === 'hard_line_break';
+        if (!lineStart || !hard || line !== BLANK_PARAGRAPH)
+            result += line;
+        result += hard ? '\n' : ' ';
+        lineStart = hard;
         offset = token.range.end;
     }
-    return result + text.slice(offset);
+    const tail = text.slice(offset);
+    return lineStart && tail === BLANK_PARAGRAPH ? result : result + tail;
 }
 
 // Parse the whole paragraph even for a selection that starts inside a code span.
@@ -42,8 +53,19 @@ export function serializeParagraphBreaks(
         const newline = token.range.start + token.marker.length;
         if (newline < start || newline >= end)
             continue;
-        result += `${text.slice(offset, token.range.start)}  \n`;
+        // Removing all text on an interior line leaves consecutive LFs in one block.
+        // Only the last LF of such a run has a lexer token.
+        let first = token.range.start;
+        while (first > offset && text[first - 1] === '\n')
+            first--;
+        result += text.slice(offset, first);
+        if (first === 0)
+            result += BLANK_PARAGRAPH;
+        result += '  \n';
+        result += `${BLANK_PARAGRAPH}  \n`.repeat(token.range.start - first);
         offset = newline + 1;
     }
+    if (end === text.length && offset === end && offset > start)
+        return result + BLANK_PARAGRAPH;
     return result + text.slice(offset, end);
 }

@@ -130,7 +130,10 @@ const getMarkdownAndCursor = (cm: CodeMirror.Editor) => {
   return { cursor: { focus, anchor }, markdown }
 }
 
+let initialSourceCaret: string | undefined
+
 const prepareTabSwitch = () => {
+  initialSourceCaret = undefined
   if (tabId.value && editor.value) {
     const { cursor, markdown: newMarkdown } = getMarkdownAndCursor(editor.value)
     editorStore.LISTEN_FOR_CONTENT_CHANGE({
@@ -462,6 +465,7 @@ onMounted(() => {
     setCursorAtFirstLine(codeMirrorInstance)
   }
 
+  initialSourceCaret = JSON.stringify(getMarkdownAndCursor(codeMirrorInstance).cursor)
   restoreSourceHistory(id, codeMirrorInstance)
   editor.value = codeMirrorInstance
   tabId.value = id
@@ -518,6 +522,7 @@ onBeforeUnmount(() => {
     const { cursor, markdown: newMarkdown } = getMarkdownAndCursor(editor.value)
     bus.emit('file-changed', {
       reason: 'source-handoff',
+      sameSourceCaret: initialSourceCaret === JSON.stringify(cursor),
       id: tabId.value,
       markdown: newMarkdown,
       muyaIndexCursor: cursor,

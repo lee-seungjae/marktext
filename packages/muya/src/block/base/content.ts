@@ -871,15 +871,8 @@ class Content extends TreeNode {
         return true;
     }
 
-    private _isCompositionEnter(event: KeyboardEvent) {
-        return event.key === EVENT_KEYS.Enter && (event.isComposing || this.isComposed || event.keyCode === 229);
-    }
-
     keydownHandler = (event: Event) => {
         if (!isKeyboardEvent(event))
-            return;
-
-        if (this._isCompositionEnter(event))
             return;
 
         if (this.beforeKeydown(event))
@@ -908,7 +901,8 @@ class Content extends TreeNode {
                 break;
 
             case EVENT_KEYS.Enter:
-                this.enterHandler(event);
+                if (!this.isComposed)
+                    this.enterHandler(event);
 
                 break;
 

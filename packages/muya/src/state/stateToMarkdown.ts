@@ -28,7 +28,7 @@ import { continuesList, formatListMarker, minSpacesAfterMarker, parseListMarker 
 import logger from '../utils/logger';
 import stringWidth from '../utils/stringWidth';
 import { BlockBoundaryResolver } from './blockBoundary';
-import { serializeParagraphBreaks } from './paragraphBreaks';
+import { BLANK_PARAGRAPH, serializeParagraphBreaks } from './paragraphBreaks';
 import { isAnyListState, isAtxHeadingState, isEmptyParagraphState, isSetextHeadingState } from './types';
 
 const debug = logger('export markdown: ');
@@ -103,9 +103,12 @@ export default class ExportMarkdown {
 
     generate(states: TState[], onBlock?: (index: number, chunk: string) => void) {
         this._blockBoundary.reset();
-        // Only root paragraphs are placeholders. Nested blanks can carry list or quote structure.
-        if (this._options.githubParagraphBreaks)
-            states = states.filter(state => !isEmptyParagraphState(state));
+        if (this._options.githubParagraphBreaks) {
+            if (states.length === 1 && isEmptyParagraphState(states[0]))
+                return '';
+            // Only root paragraphs are spacers. Nested blanks belong to their container.
+            states = states.map(state => isEmptyParagraphState(state) ? { name: 'paragraph', text: BLANK_PARAGRAPH } : state);
+        }
         return this._convertStatesToMarkdown(states, '', '', false, onBlock);
     }
 

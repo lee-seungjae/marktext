@@ -5,24 +5,29 @@ import { lexBlock } from '../utils/marked';
 import StateToMarkdown from './stateToMarkdown';
 import { isEmptyParagraphState } from './types';
 
-// Keep snapshot indices aligned with the writer even while a gap has a caret.
-function sourceKeys(states: readonly TState[], unmarked?: readonly TState[]) {
-    const keys: string[] = [];
-    states.forEach((state, i) => {
-        if (!isEmptyParagraphState(state))
-            keys.push(JSON.stringify(unmarked?.[i] ?? state));
-    });
-    return keys;
+export type PendingEnd = 'paragraph' | 'line';
+
+function trailingBlanks(states: readonly TState[]) {
+    let count = 0;
+    while (count < states.length && isEmptyParagraphState(states[states.length - 1 - count]))
+        count++;
+    return count;
 }
 
 // The OT tree must not carry source trivia. Keep a separate snapshot for file saves.
 export class SourceBlocks {
     private _keys: string[];
+    private _trailingBlanks: number;
+    private _trailingLine: boolean;
     private _raw: string[] = [];
     private _gaps: string[] = [];
 
     constructor(private _source: string, states: readonly TState[], options: IMuyaOptions) {
-        this._keys = sourceKeys(states);
+        const last = states.at(-1);
+        const hasContent = /\S/.test(_source);
+        this._trailingBlanks = hasContent ? trailingBlanks(states) : 0;
+        this._trailingLine = last?.name === 'paragraph' && last.text.endsWith('\n');
+        this._keys = hasContent ? states.map(state => JSON.stringify(state)) : [];
         let end = 0;
         for (const token of lexBlock(_source, options)) {
             if (token.type === 'space')
@@ -39,13 +44,34 @@ export class SourceBlocks {
             this._gaps.push(_source.slice(end));
     }
 
+    // At EOF the last newly created position is for typing. Existing spacers
+    // read from the file and all intervening blank lines are document content.
+    pendingEnd(states: readonly TState[]): PendingEnd | undefined {
+        const last = states.at(-1);
+        if (last?.name !== 'paragraph')
+            return;
+        if (!last.text && states.length > 1 && trailingBlanks(states) > this._trailingBlanks)
+            return 'paragraph';
+        if (last.text.endsWith('\n') && !this._trailingLine)
+            return 'line';
+    }
+
     serialize(states: TState[], options: IMuyaOptions, unmarked?: readonly TState[]): string {
-        const keys = sourceKeys(states, unmarked);
+        const pending = unmarked ? undefined : this.pendingEnd(states);
+        if (pending === 'paragraph') {
+            states = states.slice(0, -1);
+        }
+        else if (pending === 'line') {
+            const last = states.at(-1)!;
+            if (last.name === 'paragraph')
+                states[states.length - 1] = { ...last, text: last.text.slice(0, -1) };
+        }
+        const keys = (unmarked ?? states).map(state => JSON.stringify(state));
         const sameLength = keys.length === this._keys.length;
         if (!unmarked && sameLength && keys.every((key, i) => key === this._keys[i]))
             return this._source;
-        if (!keys.length)
-            return '';
+        if (!keys.length || (states.length === 1 && isEmptyParagraphState(states[0])))
+            return this._keys.length ? '' : this._source;
 
         const writer = new StateToMarkdown(options);
         if (this._raw.length !== this._keys.length || this._gaps.length !== this._keys.length + 1)

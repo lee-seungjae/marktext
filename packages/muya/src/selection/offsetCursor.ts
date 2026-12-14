@@ -3,7 +3,6 @@ import type { ScrollPage } from '../block/scrollPage';
 import type { TState } from '../state/types';
 import type { ITextSelectionState } from './types';
 import diff from 'fast-diff';
-import { isEmptyParagraphState } from '../state/types';
 import { contentPath } from './state';
 import { SelectionType } from './types';
 
@@ -131,17 +130,7 @@ function _findSentinel(scrollPage: ScrollPage, sentinel: string, original?: read
         if (!node.text.includes(sentinel))
             return;
 
-        // The source tree skips empty root paragraphs retained in the live tree.
         const path = contentPath(node);
-        if (original && typeof path[0] === 'number') {
-            let index = path[0];
-            for (let i = 0; i <= index && i < original.length; i++) {
-                if (isEmptyParagraphState(original[i]))
-                    index++;
-            }
-            if (index < original.length)
-                path[0] = index;
-        }
         // Inserting a sentinel inside a hard-break marker can change its parse.
         const field = original && _textField(original, path);
         const clean = field && field.holder[field.key];

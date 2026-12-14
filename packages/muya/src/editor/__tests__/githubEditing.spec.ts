@@ -6,11 +6,11 @@ import { createTextSelectionState } from '../../selection/state';
 
 const editors: Muya[] = [];
 
-function boot(markdown: string, softNewlineAsSpace = false) {
+function boot(markdown: string, softNewlineAsSpace = false, githubParagraphBreaks = true) {
     window.MUYA_VERSION = 'test';
     const host = document.createElement('div');
     document.body.append(host);
-    const muya = new Muya(host, { markdown, softNewlineAsSpace, githubParagraphBreaks: true });
+    const muya = new Muya(host, { markdown, softNewlineAsSpace, githubParagraphBreaks });
     muya.init();
     editors.push(muya);
     return muya;
@@ -277,5 +277,143 @@ describe('source mode positions around paragraph breaks', () => {
         const block = muya.editor.scrollPage!.lastContentInDescendant()!;
         block.setCursor(0, 2, true);
         expect(muya.getCursorOffset()).toEqual({ anchor: { line: 4, ch: 0 }, focus: { line: 5, ch: 0 } });
+    });
+});
+
+describe('empty top-level paragraphs in GitHub documents', () => {
+    function press(muya: Muya, key = 'Enter') {
+        const block = muya.editor.selection.getTextSelection()!.focus.block;
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        block.domNode!.dispatchEvent(event);
+        muya.flush();
+        expect(event.defaultPrevented).toBe(true);
+    }
+
+    function typeText(muya: Muya, text: string) {
+        const block = muya.editor.selection.getTextSelection()!.focus.block;
+        muya.transact(() => {
+            block.text = text;
+        });
+        muya.flush();
+    }
+
+    it.each([1, 2, 10])('creates one insertion point for %i Enter presses', (count) => {
+        const muya = boot('A');
+        caret(muya, 1);
+        press(muya);
+        const history = muya.getHistory();
+        for (let i = 1; i < count; i++)
+            press(muya);
+        expect(muya.getHistory()).toEqual(history);
+        expect(muya.getState()).toEqual([{ name: 'paragraph', text: 'A' }, { name: 'paragraph', text: '' }]);
+        expect(muya.getMarkdown(true)).toBe('A');
+        expect(muya.getMarkdown()).toBe('A\n');
+        typeText(muya, 'B');
+        expect(muya.getMarkdown(true)).toBe('A\n\nB');
+        expect(boot(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+    });
+
+    it('leaves standalone Muya paragraph spacing unchanged when disabled', () => {
+        const muya = boot('A', false, false);
+        caret(muya, 1);
+        press(muya);
+        press(muya);
+        typeText(muya, 'B');
+        expect(muya.getMarkdown()).toBe('A\n\n\n\nB\n');
+    });
+
+    it('keeps a blank document empty and creates no undo entry', () => {
+        const muya = boot('');
+        caret(muya, 0);
+        press(muya);
+        press(muya);
+        expect(muya.getState()).toHaveLength(1);
+        expect(muya.getHistory().stack.undo).toHaveLength(0);
+        expect(muya.getMarkdown(true)).toBe('');
+        expect(muya.getMarkdown()).toBe('');
+    });
+
+    it('preserves source gaps, wraps and trailing newlines through temporary edits and undo', () => {
+        const source = 'A\nB\n\n\nC\\\nD\n';
+        const muya = boot(source);
+        caret(muya, 3);
+        press(muya);
+        press(muya);
+        expect(muya.getMarkdown(true)).toBe(source);
+        expect(muya.getMarkdown()).toBe('A B\n\nC  \nD\n');
+        muya.undo();
+        expect(muya.getState()).toHaveLength(2);
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getState()).toHaveLength(3);
+        expect(muya.getMarkdown(true)).toBe(source);
+        press(muya, 'Backspace');
+        expect(muya.getState()).toHaveLength(2);
+        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(3);
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('reuses the same gap from either side and keeps the following source cursor aligned', () => {
+        const muya = boot('A\n\nB\nC');
+        const first = caret(muya, 1);
+        press(muya);
+        first.setCursor(1, 1, true);
+        press(muya);
+        expect(muya.getState()).toHaveLength(3);
+        const last = muya.editor.scrollPage!.lastContentInDescendant()!;
+        last.setCursor(2, 2, true);
+        const cursor = muya.getCursorOffset()!;
+        expect(cursor.focus).toEqual({ line: 3, ch: 0 });
+        expect(muya.setCursorByOffset(cursor)).toBe(true);
+        expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe('B C');
+        muya.editor.scrollPage!.lastContentInDescendant()!.setCursor(0, 0, true);
+        press(muya);
+        expect(muya.getState()).toHaveLength(3);
+        expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe('');
+        typeText(muya, '한글');
+        expect(muya.getMarkdown(true)).toBe('A\n\n한글\n\nB\nC');
+    });
+
+    it('maps a trailing insertion point to the preceding text in source mode', () => {
+        const muya = boot('A\nB');
+        caret(muya, 3);
+        press(muya);
+        expect(muya.getCursorOffset()?.focus).toEqual({ line: 1, ch: 1 });
+        expect(muya.getMarkdown(true)).toBe('A\nB');
+    });
+
+    it('keeps a single leading insertion point and original source until typing', () => {
+        const muya = boot('A\nB\n');
+        caret(muya, 0);
+        press(muya);
+        press(muya);
+        expect(muya.getState()).toHaveLength(2);
+        expect(muya.getMarkdown(true)).toBe('A\nB\n');
+        typeText(muya, '앞');
+        expect(muya.getMarkdown(true)).toBe('앞\n\nA\nB\n');
+    });
+
+    it('removes a leading empty paragraph with Backspace without touching the following text', () => {
+        const muya = boot('A\nB');
+        caret(muya, 0);
+        press(muya);
+        caret(muya, 0);
+        press(muya, 'Backspace');
+        expect(muya.getState()).toEqual([{ name: 'paragraph', text: 'A B' }]);
+        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(0);
+        expect(muya.getMarkdown(true)).toBe('A\nB');
+    });
+
+    it('keeps nested empty paragraphs and existing Enter behavior in quotes and lists', () => {
+        const muya = boot('> A\n\n- B');
+        caret(muya, 1);
+        press(muya);
+        expect(muya.getMarkdown()).toContain('> A\n>');
+        press(muya);
+        expect(muya.getState().map(block => block.name)).toEqual(['block-quote', 'paragraph', 'bullet-list']);
+        const last = muya.editor.scrollPage!.lastContentInDescendant()!;
+        last.setCursor(1, 1, true);
+        press(muya);
+        expect(muya.getMarkdown()).toContain('- B\n- ');
     });
 });

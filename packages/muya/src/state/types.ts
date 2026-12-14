@@ -242,6 +242,7 @@ export function isStateOfName<N extends TState['name']>(
 }
 
 export const isParagraphState = (s: TState): s is IParagraphState => s.name === 'paragraph';
+export const isEmptyParagraphState = (s: TState): boolean => isParagraphState(s) && s.text === '';
 export const isAtxHeadingState = (s: TState): s is IAtxHeadingState => s.name === 'atx-heading';
 export const isSetextHeadingState = (s: TState): s is ISetextHeadingState => s.name === 'setext-heading';
 export const isThematicBreakState = (s: TState): s is IThematicBreakState => s.name === 'thematic-break';

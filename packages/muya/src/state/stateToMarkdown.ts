@@ -29,7 +29,7 @@ import logger from '../utils/logger';
 import stringWidth from '../utils/stringWidth';
 import { BlockBoundaryResolver } from './blockBoundary';
 import { serializeParagraphBreaks } from './paragraphBreaks';
-import { isAnyListState, isAtxHeadingState, isSetextHeadingState } from './types';
+import { isAnyListState, isAtxHeadingState, isEmptyParagraphState, isSetextHeadingState } from './types';
 
 const debug = logger('export markdown: ');
 
@@ -103,6 +103,9 @@ export default class ExportMarkdown {
 
     generate(states: TState[], onBlock?: (index: number, chunk: string) => void) {
         this._blockBoundary.reset();
+        // Only root paragraphs are placeholders. Nested blanks can carry list or quote structure.
+        if (this._options.githubParagraphBreaks)
+            states = states.filter(state => !isEmptyParagraphState(state));
         return this._convertStatesToMarkdown(states, '', '', false, onBlock);
     }
 

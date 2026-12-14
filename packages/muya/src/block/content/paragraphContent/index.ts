@@ -283,8 +283,11 @@ class ParagraphContent extends Format {
         event.preventDefault();
         event.stopPropagation();
 
-        if (!match)
+        if (!match) {
+            if (!event.shiftKey && this._reuseEmptyParagraph())
+                return;
             return super.enterHandler(event);
+        }
 
         switch (match.kind) {
             case 'github-alert':
@@ -567,6 +570,31 @@ class ParagraphContent extends Format {
         return conversion;
     }
 
+    // A root-level empty paragraph is the typing position for this gap.
+    // Enter from either edge can return to it without creating an undo step.
+    private _reuseEmptyParagraph(): boolean {
+        const paragraph = this.parent;
+        if (!this.muya.options.githubParagraphBreaks || !paragraph?.isOutMostBlock)
+            return false;
+
+        const cursor = this.getCursor();
+        if (!cursor?.isCollapsed)
+            return false;
+        if (!this.text)
+            return true;
+
+        const offset = cursor.start.offset;
+        const neighbor = offset === 0 ? paragraph.prev : offset === this.text.length ? paragraph.next : null;
+        if (neighbor?.blockName !== 'paragraph' || !neighbor.isParent())
+            return false;
+        const content = neighbor.firstContentInDescendant();
+        if (content?.text !== '')
+            return false;
+
+        content.setCursor(0, 0, true);
+        return true;
+    }
+
     override enterHandler(event: Event) {
         if (!isKeyboardEvent(event))
             return;
@@ -643,8 +671,16 @@ class ParagraphContent extends Format {
 
     private _handleBackspaceInParagraph(this: ParagraphContent) {
         const previousContentBlock = this.previousContentInContext();
-        if (!previousContentBlock)
+        if (!previousContentBlock) {
+            if (!this.muya.options.githubParagraphBreaks || !this.parent?.isOutMostBlock || this.text)
+                return;
+            const next = this.nextContentInContext();
+            if (next) {
+                this.parent.remove();
+                next.setCursor(0, 0, true);
+            }
             return;
+        }
 
         const { text: oldText } = previousContentBlock;
         const offset = oldText.length;

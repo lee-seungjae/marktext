@@ -5,7 +5,7 @@ import type { Listener, TEventListener } from './event/types';
 import type { ILocale } from './i18n/types';
 import type { IReplaceOption, ISearchOption } from './search/types';
 import type { IIndexCursor } from './selection/offsetCursor';
-import type { TSelectionState } from './selection/types';
+import type { IAnchorFocusInfo, TSelectionState } from './selection/types';
 import type { ITocItem } from './state/getTOC';
 import type { IBulletListState, IOrderListState, ITableState, ITaskListState, TState } from './state/types';
 import type { IMuyaOptions, Nullable } from './types';
@@ -392,8 +392,15 @@ export class Muya {
         return this.editor.searchModule.replace(replaceValue, opt);
     }
 
-    setContent(content: TState[] | string, autoFocus = false) {
-        this.runDocumentUpdate(() => this.editor.setContent(content, autoFocus && !this.isReadOnly));
+    setContent(content: TState[] | string, autoFocus = false, emptyParagraphs?: readonly number[]) {
+        let model = content;
+        if (this.options.githubParagraphBreaks && typeof content === 'string' && emptyParagraphs?.length) {
+            // Restore tab-local typing positions before applying the saved selection and history.
+            model = content ? this.editor.jsonState.markdownToState(content) : [];
+            for (const index of emptyParagraphs)
+                model.splice(index, 0, { name: 'paragraph', text: '' });
+        }
+        this.runDocumentUpdate(() => this.editor.setContent(model, autoFocus && !this.isReadOnly));
         this._rememberSource(content);
         this._refreshReadingPresentation();
     }
@@ -1168,6 +1175,17 @@ export class Muya {
         return this.setSelection(cursor);
     }
 
+    // A typing position with no source text maps to the nearest document edge.
+    private _sourcePoint(point: IAnchorFocusInfo): IAnchorFocusInfo {
+        const { block } = point;
+        if (!this.options.githubParagraphBreaks || block.text || block.blockName !== 'paragraph.content' || !block.parent?.isOutMostBlock)
+            return point;
+
+        const previous = block.previousContentInContext();
+        const target = previous ?? block.nextContentInContext();
+        return target ? { block: target, offset: previous?.text.length ?? 0, path: target.path } : point;
+    }
+
     /**
      * Read the selection as source-mode line/ch positions without changing the
      * document or undo history. Returns null when it cannot be located.
@@ -1180,7 +1198,7 @@ export class Muya {
         // Serialize sentinels in a cloned state because the tree has no source-line map.
         const sentinelState = injectStateSentinels(
             this.editor.jsonState.getState(),
-            createTextSelectionState(selection.anchor, selection.focus),
+            createTextSelectionState(this._sourcePoint(selection.anchor), this._sourcePoint(selection.focus)),
         );
         if (!sentinelState)
             return null;

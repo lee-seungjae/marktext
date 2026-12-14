@@ -3,6 +3,17 @@ import type { TState } from './types';
 import { remapSentinels } from '../selection/offsetCursor';
 import { lexBlock } from '../utils/marked';
 import StateToMarkdown from './stateToMarkdown';
+import { isEmptyParagraphState } from './types';
+
+// Keep snapshot indices aligned with the writer even while a gap has a caret.
+function sourceKeys(states: readonly TState[], unmarked?: readonly TState[]) {
+    const keys: string[] = [];
+    states.forEach((state, i) => {
+        if (!isEmptyParagraphState(state))
+            keys.push(JSON.stringify(unmarked?.[i] ?? state));
+    });
+    return keys;
+}
 
 // The OT tree must not carry source trivia. Keep a separate snapshot for file saves.
 export class SourceBlocks {
@@ -11,7 +22,7 @@ export class SourceBlocks {
     private _gaps: string[] = [];
 
     constructor(private _source: string, states: readonly TState[], options: IMuyaOptions) {
-        this._keys = states.map(state => JSON.stringify(state));
+        this._keys = sourceKeys(states);
         let end = 0;
         for (const token of lexBlock(_source, options)) {
             if (token.type === 'space')
@@ -29,10 +40,12 @@ export class SourceBlocks {
     }
 
     serialize(states: TState[], options: IMuyaOptions, unmarked?: readonly TState[]): string {
-        const keys = (unmarked ?? states).map(state => JSON.stringify(state));
+        const keys = sourceKeys(states, unmarked);
         const sameLength = keys.length === this._keys.length;
         if (!unmarked && sameLength && keys.every((key, i) => key === this._keys[i]))
             return this._source;
+        if (!keys.length)
+            return '';
 
         const writer = new StateToMarkdown(options);
         if (this._raw.length !== this._keys.length || this._gaps.length !== this._keys.length + 1)

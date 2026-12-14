@@ -3,6 +3,7 @@ import type { ScrollPage } from '../block/scrollPage';
 import type { TState } from '../state/types';
 import type { ITextSelectionState } from './types';
 import diff from 'fast-diff';
+import { isEmptyParagraphState } from '../state/types';
 import { contentPath } from './state';
 import { SelectionType } from './types';
 
@@ -115,6 +116,7 @@ export function injectSentinels(
 
 interface ISentinelHit {
     block: Content;
+    path: ITextSelectionState['anchor']['path'];
     offset: number;
 }
 
@@ -129,11 +131,22 @@ function _findSentinel(scrollPage: ScrollPage, sentinel: string, original?: read
         if (!node.text.includes(sentinel))
             return;
 
+        // The source tree skips empty root paragraphs retained in the live tree.
+        const path = contentPath(node);
+        if (original && typeof path[0] === 'number') {
+            let index = path[0];
+            for (let i = 0; i <= index && i < original.length; i++) {
+                if (isEmptyParagraphState(original[i]))
+                    index++;
+            }
+            if (index < original.length)
+                path[0] = index;
+        }
         // Inserting a sentinel inside a hard-break marker can change its parse.
-        const field = original && _textField(original, contentPath(node));
+        const field = original && _textField(original, path);
         const clean = field && field.holder[field.key];
         const text = typeof clean === 'string' ? remapSentinels(node.text, clean) : node.text;
-        hit = { block: node, offset: text.indexOf(sentinel) };
+        hit = { block: node, path, offset: text.indexOf(sentinel) };
     });
 
     return hit;
@@ -168,11 +181,11 @@ export function resolveSentinelCursor(scrollPage: ScrollPage, original?: readonl
         kind: SelectionType.TEXT,
         anchor: {
             offset: anchorOffset,
-            path: contentPath(anchor.block),
+            path: anchor.path,
         },
         focus: {
             offset: focusOffset,
-            path: contentPath(focus.block),
+            path: focus.path,
         },
     };
 }

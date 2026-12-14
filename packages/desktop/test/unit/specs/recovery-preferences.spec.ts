@@ -16,6 +16,25 @@ afterEach(() =>
 )
 
 describe('tolerant preference persistence', () => {
+  it('enables GitHub extensions only where the profile has no saved preference', () => {
+    const directory = profile()
+    expect(new PreferenceFile(directory).get()).toMatchObject({
+      githubAlerts: true,
+      footnote: true,
+      texMathGfm: true,
+      texMathDollars: true,
+      superSubScript: false,
+      texMathSingleBackslash: false,
+      texMathDoubleBackslash: false,
+      fancyLists: false,
+      highlightSyntax: false,
+      inlineDiff: false,
+      multilineBlockquote: false
+    })
+    const saved = { githubAlerts: false, footnote: false, texMathGfm: false }
+    writeFileSync(join(directory, 'preferences.json'), JSON.stringify(saved))
+    expect(new PreferenceFile(directory).get()).toMatchObject(saved)
+  })
   it('defaults to CommonMark emphasis and preserves the CJK compatibility opt-in', () => {
     const directory = profile()
     expect(new PreferenceFile(directory).get().cjkEmphasis).toBe(false)

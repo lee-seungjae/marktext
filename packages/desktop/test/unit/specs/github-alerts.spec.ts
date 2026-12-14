@@ -5,9 +5,9 @@ import defaultPreferences from '../../../static/preference.json'
 import schema from '@shared/preferences/schema.json'
 
 describe('GitHub Alerts application integration', () => {
-  it('keeps the migration allowlist and schema defaults consistent', () => {
-    expect(defaultPreferences.githubAlerts).toBe(false)
-    expect(schema.githubAlerts.default).toBe(false)
+  it.each(['githubAlerts', 'footnote', 'texMathGfm'] as const)('enables %s by default', key => {
+    expect(defaultPreferences[key]).toBe(true)
+    expect(schema[key].default).toBe(true)
   })
   it.each([false, true])(
     'sets native reader flags for githubAlerts=%s, including the markdown fallback',

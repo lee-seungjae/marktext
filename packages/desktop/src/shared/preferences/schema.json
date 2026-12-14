@@ -300,7 +300,7 @@
   "footnote": {
     "description": "Markdown-Enable pandoc's markdown extension footnote.",
     "type": "boolean",
-    "default": false
+    "default": true
   },
   "texMathDollars": {
     "description": "Markdown-Enable pandoc's markdown extension tex_math_dollars.",
@@ -310,7 +310,7 @@
   "texMathGfm": {
     "description": "Markdown-Enable pandoc's markdown extension tex_math_gfm.",
     "type": "boolean",
-    "default": false
+    "default": true
   },
   "texMathSingleBackslash": {
     "description": "Markdown-Enable pandoc's markdown extension tex_math_single_backslash.",
@@ -340,7 +340,7 @@
   "githubAlerts": {
     "description": "Markdown-Enable GitHub Alerts.",
     "type": "boolean",
-    "default": false
+    "default": true
   },
   "multilineBlockquote": {
     "description": "Markdown-Enable the non-standard >>> … >>> multiline blockquote syntax.",

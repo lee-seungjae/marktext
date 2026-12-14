@@ -793,6 +793,24 @@ const imagePathAutoComplete = async (src: string) => {
   })
 }
 
+const saveClipboardBitmap = async (file: File): Promise<string> => {
+  const tab = currentFile.value
+  if (!tab || tab.readOnly) return ''
+  try {
+    let pathname = tab.pathname
+    if (!pathname || tab.isPendingCreation) {
+      const result = await editorStore.FILE_SAVE({ waitForResult: true })
+      if (result?.status !== 'saved' || currentFile.value?.id !== tab.id) return ''
+      pathname = result.pathname
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    return await window.fileUtils.saveClipboardAsset(pathname, bytes)
+  } catch (error) {
+    notice.notify({ title: 'Paste Image', type: 'warning', message: String(error) })
+    return ''
+  }
+}
+
 const imageAction = async (
   image: string | File,
   id: string | null,
@@ -1788,6 +1806,7 @@ onMounted(() => {
     plantumlServer: preferencesStore.plantumlServer,
     spellcheckEnabled: spellcheckerEnabled.value,
     spellcheckHideMarks: spellcheckerNoUnderline.value,
+    clipboardBitmap: saveClipboardBitmap,
     clipboardFilePath: guessClipboardFilePath,
     // Read the OS clipboard's plain text for "Paste as Plain Text" (execCommand('paste') no longer fires).
     clipboardText: () => window.electron.clipboard.readText(),

@@ -121,6 +121,7 @@ declare global {
     outputFile(p: string, data: string | Uint8Array): Promise<void>
     move(src: string, dest: string): Promise<void>
     stat(p: string): Promise<SerializedStat>
+    saveClipboardAsset(document: string, bytes: Uint8Array): Promise<string>
     writeFile(p: string, data: string | Uint8Array): Promise<void>
     readFile(p: string, encoding?: string): Promise<string | Uint8Array>
     pathExists(p: string): Promise<boolean>

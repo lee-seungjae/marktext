@@ -1,6 +1,7 @@
 import fs from 'fs-extra'
 import { type Stats } from 'fs'
-import { ipcMain, type WebContents } from 'electron'
+import { saveClipboardAsset } from '../filesystem/clipboardAsset'
+import { ipcMain, nativeImage, type WebContents } from 'electron'
 import {
   isFile as commonIsFile,
   isDirectory as commonIsDirectory,
@@ -44,6 +45,11 @@ export const registerFsHandlers = (operations?: FileOperations): void => {
   ipcMain.handle('mt::project-move-item', (event, request: SidebarMoveRequest) => {
     if (!operations) throw new Error('Project operations unavailable')
     return operations.moveInProject(event.sender, request)
+  })
+  ipcMain.handle('mt::fs::save-clipboard-asset', (_e, document: string, bytes: Uint8Array) => {
+    const image = nativeImage.createFromBuffer(Buffer.from(bytes))
+    if (image.isEmpty()) throw new Error('Invalid clipboard image')
+    return saveClipboardAsset(document, image.toPNG())
   })
   ipcMain.handle('mt::fs::is-file', (_e, p: string) => commonIsFile(p))
   ipcMain.handle('mt::fs::is-directory', (_e, p: string) => commonIsDirectory(p))

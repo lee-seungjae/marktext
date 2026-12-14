@@ -70,6 +70,7 @@ export interface IMuyaOptions {
      * path as an inline image at the cursor instead of running the default
      * text/HTML paste. Return `''` to fall through to the normal paste flow.
      */
+    clipboardBitmap?: (file: File) => Promise<string>;
     clipboardFilePath?: () => Promise<string>;
     /**
      * Read the OS clipboard's plain text for "Paste as Plain Text".

@@ -116,3 +116,25 @@ describe('source snapshots', () => {
         expect(muya.getMarkdown(true)).toBe('외부\n편집\n');
     });
 });
+
+it.each(['assets/uuid.png', ''])('pastes only a resolved local bitmap path %j', async (src) => {
+    const muya = boot('note');
+    caret(muya, 4);
+    const file = new File(['png'], 'image.png', { type: 'image/png' });
+    muya.options.clipboardBitmap = async (image) => {
+        expect(image).toBe(file);
+        expect(muya.getMarkdown(true)).toBe('note');
+        return src;
+    };
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(file);
+    await muya.editor.clipboard.pasteHandler(new ClipboardEvent('paste', { clipboardData }));
+    muya.flush();
+    const saved = src ? 'note![](assets/uuid.png)' : 'note';
+    expect(muya.getMarkdown(true)).toBe(saved);
+    expect(boot(saved).getState()).toEqual(muya.getState());
+    if (src) {
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe('note');
+    }
+});

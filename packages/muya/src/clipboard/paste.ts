@@ -684,6 +684,10 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
         return;
     }
 
+    if (data.pasteType === PasteType.NORMAL && data.imageFile && clipboard.muya.options.clipboardBitmap) {
+        await pasteClipboardImage(clipboard, data.imageFile);
+        return;
+    }
     await pasteExternalData(clipboard, data, target);
 }
 

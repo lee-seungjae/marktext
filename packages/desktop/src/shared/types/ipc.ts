@@ -76,6 +76,7 @@ export interface IpcInvokeChannels extends StateIpcInvokeChannels {
   'mt::fs::readdir': { args: [path: string]; ret: string[] }
   'mt::fs::stat': { args: [path: string]; ret: SerializedStat }
   'mt::fs::unlink': { args: [path: string]; ret: void }
+  'mt::fs::save-clipboard-asset': { args: [document: string, bytes: Uint8Array]; ret: string }
   'mt::fs::write-file': { args: [path: string, data: string | Uint8Array]; ret: void }
   'mt::i18n::is-supported': { args: [lang: string]; ret: boolean }
   'mt::i18n::load': { args: [language: string]; ret: Record<string, unknown> }

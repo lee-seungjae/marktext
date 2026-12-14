@@ -85,7 +85,7 @@ function withImageSource(markdown: string, src: string): string {
         .join(' ')}>`;
 }
 
-export async function pasteClipboardImage(clipboard: Clipboard, image: IClipboardImage): Promise<void> {
+export async function pasteClipboardImage(clipboard: Clipboard, image: IClipboardImage | File): Promise<void> {
     const { muya } = clipboard;
     const selected = clipboard.selection.image;
     const initialSelection = clipboard.selection.getTextSelection();
@@ -94,8 +94,18 @@ export async function pasteClipboardImage(clipboard: Clipboard, image: IClipboar
         return;
     const selectionState = JSON.stringify(muya.getSelectionState());
     const revision = muya.editor.jsonState.revision;
-    let markdown = image.markdown;
-    if (image.documentId !== (muya.options.documentId?.() ?? '') && image.src.startsWith('file:')) {
+    // Keep clipboard bytes out of document snapshots, including auto-save and undo.
+    let markdown: string;
+    if ('markdown' in image) {
+        markdown = image.markdown;
+    }
+    else {
+        const src = await muya.options.clipboardBitmap?.(image);
+        if (!src)
+            return;
+        markdown = imageToMarkdown({ src });
+    }
+    if ('markdown' in image && image.documentId !== (muya.options.documentId?.() ?? '') && image.src.startsWith('file:')) {
         let src = image.src;
         try {
             src = await muya.options.clipboardImageAction?.(src) || src;

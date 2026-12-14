@@ -3,7 +3,7 @@ import { tmpdir } from 'os'
 import path from 'path'
 import iconv from 'iconv-lite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { writeMarkdownFile } from 'main_renderer/filesystem/markdown'
+import { loadMarkdownFile, writeMarkdownFile } from 'main_renderer/filesystem/markdown'
 
 vi.mock('ced', () => ({ default: () => 'UTF-8' }))
 vi.mock('electron-log', () => ({ default: { error: vi.fn() } }))
@@ -127,4 +127,13 @@ describe('markdown saves preserve characters (#5614)', () => {
 
     expect(readFileSync(pathname, 'utf8')).toBe(content)
   })
+})
+
+it.each([true, false])('round trips Korean CRLF documents with BOM=%s', async(isBom) => {
+  const original = Buffer.from((isBom ? '\uFEFF' : '') + '안녕  \r\n세계\r\n\r\n끝')
+  writeFileSync(pathname, original)
+  const file = await loadMarkdownFile(pathname, 'lf')
+  expect(file.lineEnding).toBe('crlf')
+  await writeMarkdownFile(pathname, file.markdown, file)
+  expect(readFileSync(pathname)).toEqual(original)
 })

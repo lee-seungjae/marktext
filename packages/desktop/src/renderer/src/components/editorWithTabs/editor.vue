@@ -1934,7 +1934,7 @@ onMounted(() => {
     if (!currentFile.value || !editor.value) return
     const { id } = currentFile.value
     if (!id) return
-    const markdown = editor.value.getMarkdown()
+    const markdown = editor.value.getMarkdown(true)
     renderedDocumentId = id
     renderedMarkdown = markdown
     // Persist engine undo history separately from content-based save tracking.

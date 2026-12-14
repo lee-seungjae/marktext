@@ -88,3 +88,31 @@ describe('GitHub document editing', () => {
         expect(muya.getMarkdown()).toBe(expected + '\n');
     });
 });
+
+describe('source snapshots', () => {
+    it('preserves the original, rewrites only the changed paragraph and restores on undo', () => {
+        const source = 'A\nB\\\nC\n\n\n한글\n문단\n\n|a|b|\n|-|-|\n|1|2|';
+        const muya = boot(source);
+        expect(muya.getMarkdown(true)).toBe(source);
+        const block = caret(muya, 0);
+        muya.transact(() => { block.text = 'new ' + block.text; });
+        muya.flush();
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe('new A B  \nC\n\n\n한글\n문단\n\n|a|b|\n|-|-|\n|1|2|');
+        expect(boot(saved).getState()).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('tracks source handoff, equivalent source edits and external reload', () => {
+        const muya = boot('other');
+        muya.replaceContent('A\nB');
+        expect(muya.getMarkdown()).toBe('A B\n');
+        expect(muya.getMarkdown(true)).toBe('A\nB');
+        muya.replaceContent('A B');
+        expect(muya.getMarkdown(true)).toBe('A B');
+        muya.setContent('외부\n편집\n');
+        expect(muya.getMarkdown()).toBe('외부 편집\n');
+        expect(muya.getMarkdown(true)).toBe('외부\n편집\n');
+    });
+});

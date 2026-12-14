@@ -35,6 +35,7 @@ import {
 import { createTextSelectionState } from './selection/state';
 import { SelectionType } from './selection/types';
 import { atxHeadingBody, atxHeadingBodyRange } from './state/headings';
+import { SourceBlocks } from './state/sourceBlocks';
 import { isAnyListState, isAtxHeadingState, isCodeBlockState, isSetextHeadingState, markdownListMarker } from './state/types';
 import { ChangeSource } from './types';
 import { Ui } from './ui/ui';
@@ -210,6 +211,7 @@ export class Muya {
         this.eventCenter = new EventCenter();
         this.domNode = getContainer(element, this.options);
         this.editor = new Editor(this);
+        this._rememberSource(this.options.json || this.options.markdown || '');
         this.ui = new Ui(this);
         this.i18n = new I18n(this, this.options.locale);
         this._bindFocusBlurEvents();
@@ -288,7 +290,17 @@ export class Muya {
         return this.editor.jsonState.getState();
     }
 
-    getMarkdown() {
+    private _sourceBlocks?: SourceBlocks;
+
+    private _rememberSource(content: TState[] | string) {
+        this._sourceBlocks = this.options.githubParagraphBreaks && typeof content === 'string'
+            ? new SourceBlocks(content, this.editor.jsonState.rawState, this.options)
+            : undefined;
+    }
+
+    getMarkdown(preserveSource = false) {
+        if (preserveSource && this._sourceBlocks)
+            return this._sourceBlocks.serialize(this.getState(), this.options);
         return this.editor.jsonState.getMarkdown();
     }
 
@@ -382,6 +394,7 @@ export class Muya {
 
     setContent(content: TState[] | string, autoFocus = false) {
         this.runDocumentUpdate(() => this.editor.setContent(content, autoFocus && !this.isReadOnly));
+        this._rememberSource(content);
         this._refreshReadingPresentation();
     }
 
@@ -401,8 +414,10 @@ export class Muya {
         const { jsonState } = this.editor;
         const op = jsonState.buildReplaceOp(content);
 
-        if (op === null)
+        if (op === null) {
+            this._rememberSource(content);
             return false;
+        }
 
         const selection = this.editor.selection.getSelectionState();
         const boundarySelection = recordSelection !== undefined ? recordSelection : selection;
@@ -412,6 +427,7 @@ export class Muya {
                 recordSelection: boundarySelection,
             });
         });
+        this._rememberSource(content);
         this._refreshReadingPresentation();
 
         return true;
@@ -1131,7 +1147,7 @@ export class Muya {
         if (!scrollPage)
             return false;
 
-        const cleanMarkdown = this.getMarkdown();
+        const cleanMarkdown = this.getMarkdown(true);
         const sentinelMarkdown = injectSentinels(cleanMarkdown, indexCursor);
         if (sentinelMarkdown == null)
             return false;

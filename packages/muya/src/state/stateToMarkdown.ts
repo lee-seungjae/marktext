@@ -104,9 +104,9 @@ export default class ExportMarkdown {
         }
     }
 
-    generate(states: TState[]) {
+    generate(states: TState[], onBlock?: (index: number, chunk: string) => void) {
         this._blockBoundary.reset();
-        return this._convertStatesToMarkdown(states);
+        return this._convertStatesToMarkdown(states, '', '', false, onBlock);
     }
 
     private _convertStatesToMarkdown(
@@ -114,13 +114,16 @@ export default class ExportMarkdown {
         indent = '',
         listIndent = '',
         isTightItem = false,
+        onBlock?: (index: number, chunk: string) => void,
     ): string {
         const result: string[] = [];
         // helper for CommonMark 264
         let previousList: IWrittenList | undefined;
         let previousState: TState | undefined;
 
+        let index = 0;
         for (const originalState of states) {
+            const start = result.length;
             let state = originalState;
             if (
                 state.name !== 'order-list'
@@ -156,6 +159,8 @@ export default class ExportMarkdown {
                 this._serializeSimpleBlock(state, result, indent, prepared.separation);
             }
 
+            onBlock?.(index, result.slice(start).join(''));
+            index++;
             previousState = state;
         }
 

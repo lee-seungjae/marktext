@@ -93,7 +93,7 @@ test('first bitmap waits for Save As and survives reopening from a Korean path',
 })
 
 test('edits a hard break with the keyboard without exposing Markdown spaces', async() => {
-  const { app, page, filePath } = await launchWithMarkdown('Hello')
+  const { app, page, filePath } = await launchWithMarkdown('Hello', { preferences: { endOfLine: 'lf' } })
   try {
     const paragraph = page.locator('.mu-paragraph-content').first()
     const check = async(text: string, markdown: string) => {
@@ -124,7 +124,7 @@ test('edits a hard break with the keyboard without exposing Markdown spaces', as
 })
 
 test('repeated Enter saves one paragraph separator and reopens without extra blanks', async() => {
-  const { app, page, filePath } = await launchWithMarkdown('A', { windowLayout: { showTabBar: true } })
+  const { app, page, filePath } = await launchWithMarkdown('A', { preferences: { endOfLine: 'lf' }, windowLayout: { showTabBar: true } })
   try {
     const paragraphs = page.locator('.mu-paragraph-content')
     const active = page.locator('.tabs-container > li.active')

@@ -6,7 +6,7 @@ import { saveClipboardAsset } from 'main_renderer/filesystem/clipboardAsset'
 
 const { uuid } = vi.hoisted(() => ({ uuid: vi.fn() }))
 vi.mock('node:crypto', async(importOriginal) => ({
-  ...await importOriginal<typeof import('node:crypto')>(),
+  ...await importOriginal<Record<string, unknown>>(),
   randomUUID: uuid
 }))
 

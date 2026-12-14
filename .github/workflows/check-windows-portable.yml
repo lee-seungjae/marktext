@@ -1,0 +1,35 @@
+name: Verify Windows portable ZIP
+
+on:
+  push:
+    branches: ['release/windows-v0.24.0-github.1']
+    paths:
+      - '.github/workflows/check-windows-portable.yml'
+      - 'scripts/check-windows-portable.ps1'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke:
+    if: github.repository == 'lee-seungjae/marktext'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: portable
+          run-id: 49291419104
+          github-token: ${{ github.token }}
+      - name: Verify the portable ZIP digest against the release asset
+        run: |
+          $zip = 'marktext-win-x64-0.24.0.zip'
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne '1920fc647de05fdcea5f666a6c0c145c97e6abad03c8512fcf7981da880695bb') { throw "Unexpected ZIP digest $hash" }
+          Expand-Archive $zip -DestinationPath portable
+      - name: Verify the packaged editor with Windows key events and clipboard
+        run: pwsh -NoProfile -STA -File scripts/check-windows-portable.ps1 -Exe portable/marktext.exe

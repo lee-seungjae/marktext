@@ -3,6 +3,8 @@ name: Windows x64 GitHub Editing release
 on:
   push:
     branches: ['release/windows-v0.24.0-github.1']
+    paths:
+      - 'packages/desktop/test/e2e/**'
 
 permissions:
   contents: read

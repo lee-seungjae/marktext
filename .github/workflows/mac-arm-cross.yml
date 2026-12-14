@@ -1,0 +1,115 @@
+name: Check an ARM64 fallback build on an Intel Mac
+
+on:
+  push:
+    branches: ['release/macos-v0.24.0-github.2']
+    paths: ['.github/workflows/mac-arm-cross.yml']
+
+env:
+  SOURCE: 27e73941de89fe6afba64ca023ebeaa2a3f1d50b
+  TAG: v0.24.0-github.2
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    if: github.repository == 'lee-seungjae/marktext'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            arch: arm64
+            cpu: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      CPU: ${{ matrix.cpu }}
+      DMG: MarkText-GitHub-mac-${{ matrix.arch }}.dmg
+      CXXFLAGS: -std=gnu++20 -stdlib=libc++
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Verify pinned release source and build host
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(uname -m)" = x86_64
+          sw_vers
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Install the target and host platform dependencies from the lockfile
+        run: |
+          printf '\nsupportedArchitectures:\n  cpu: [x64, arm64]\n  os: [darwin]\n' >> pnpm-workspace.yaml
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+      - name: Prepare Electron and native modules
+        env:
+          npm_config_user_agent: pnpm
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git restore -- pnpm-workspace.yaml
+          # Use the same postinstall steps, with an explicit target CPU for native modules.
+          sed 's/electronRebuildBin}" -f/electronRebuildBin}" -f --arch arm64/' scripts/postinstall.ts > scripts/postinstall-arm.ts
+          grep -q -- '-f --arch arm64' scripts/postinstall-arm.ts
+          pnpm tsx scripts/postinstall-arm.ts
+      - name: Package the app with the original MIT license and ad hoc signature
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cp LICENSE packages/desktop/static/LICENSE.MarkText.txt
+          cd packages/desktop
+          pnpm exec electron-vite build
+          pnpm exec electron-builder --mac dmg --arm64 --publish never --config.mac.identity=- --config.mac.entitlements=build/mac/entitlements.mac.plist
+          cd ../..
+          mv "dist/marktext-mac-$ARCH-0.24.0.dmg" "$DMG"
+          shasum -a 256 "$DMG" | tee "$DMG.sha256"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: cross-dmg-arm64
+          path: |
+            MarkText-GitHub-mac-*.dmg
+            MarkText-GitHub-mac-*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Verify the disk image, copy the app and check its signature
+        run: |
+          set -euo pipefail
+          hdiutil verify "$DMG"
+          volume="$RUNNER_TEMP/marktext-mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$DMG"
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$RUNNER_TEMP/MarkText.app"
+          ditto "$volume/MarkText.app" "$app"
+          cmp LICENSE "$app/Contents/Resources/static/LICENSE.MarkText.txt"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = '0.24.0'
+          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          file "$exe"
+          test "$(lipo -archs "$exe")" = "$CPU"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app"
+          # Check the complete packaged native payload before considering this build.
+          python3 - "$app" <<'PYTHON'
+          import pathlib, subprocess, sys
+          app = pathlib.Path(sys.argv[1])
+          modules = []
+          rg = []
+          for f in app.rglob('*'):
+              if not f.is_file() or f.is_symlink(): continue
+              if f.suffix == '.node' or f.suffix == '.dylib' or f.name in ['Electron Framework','rg'] or f.parent.name == 'MacOS':
+                  archs = subprocess.check_output(['lipo','-archs',f],text=True).split()
+                  print(f.relative_to(app),archs)
+                  if f.name=='rg' and 'ripgrep-darwin-x64' in str(f): continue
+                  assert 'arm64' in archs, f
+                  if f.name=='rg': rg.append(f)
+                  if f.suffix=='.node': modules.append(f.name)
+          assert {'ced.node','keytar.node','keymapping.node'}.issubset(modules),modules
+          assert any('darwin-arm64' in str(f) for f in rg), rg
+          print('PASS: ARM64 executable, Electron runtime, native modules and ripgrep')
+          PYTHON

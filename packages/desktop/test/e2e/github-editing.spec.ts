@@ -3,7 +3,17 @@ import type { KeyboardInputEvent } from 'electron'
 import type { ElectronApplication, Page } from 'playwright'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { launchElectron, launchWithMarkdown, placeCaretInEditor, sendIpcToRenderer, setSourceMarkdown, waitForEditor } from './helpers'
+import {
+  enterSourceMode,
+  exitSourceMode,
+  getMarkdownContent,
+  launchElectron,
+  launchWithMarkdown,
+  placeCaretInEditor,
+  sendIpcToRenderer,
+  setSourceMarkdown,
+  waitForEditor
+} from './helpers'
 
 async function saveWithShortcut(app: ElectronApplication, page: Page) {
   const win = await app.browserWindow(page)
@@ -123,46 +133,48 @@ test('edits a hard break with the keyboard without exposing Markdown spaces', as
   }
 })
 
-test('repeated Enter saves one paragraph separator and reopens without extra blanks', async() => {
+test('native Enter preserves additional blank paragraphs after save and reopen', async() => {
   const { app, page, filePath } = await launchWithMarkdown('A', { windowLayout: { showTabBar: true } })
+  const lines = ['A']
+  const source = () => lines.map(line => line || '&nbsp;').join('\n\n')
   try {
     const paragraphs = page.locator('.mu-paragraph-content')
     const active = page.locator('.tabs-container > li.active')
     await placeCaretInEditor(page)
-    const lines = ['A']
-    for (const [count, next] of [[1, 'B'], [2, 'C'], [10, 'D']] as const) {
+    for (const [count, next] of [[1, 'B'], [2, 'C'], [3, 'D'], [10, 'E']] as const) {
       for (let i = 0; i < count; i++) await page.keyboard.press('Enter')
+      for (let i = 1; i < count; i++) lines.push('')
       await expect(paragraphs).toHaveText([...lines, ''])
-      await expect(active).not.toHaveClass(/unsaved/)
       await saveWithShortcut(app, page)
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toBe(source())
       await page.keyboard.type(next)
       lines.push(next)
       await expect(paragraphs).toHaveText(lines)
       await saveWithShortcut(app, page)
-      await expect.poll(() => readFileSync(filePath, 'utf8')).toBe(lines.join('\n\n'))
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toBe(source())
       await expect(active).not.toHaveClass(/unsaved/)
     }
-    await placeCaretInEditor(page)
-    await page.keyboard.press('Home')
-    await page.keyboard.press('Enter')
-    await expect(paragraphs).toHaveText(['', ...lines])
-    await page.locator('.mu-paragraph').first().click()
-    await page.keyboard.press('Backspace')
+    expect(await getMarkdownContent(page, app)).toBe(source())
     await expect(paragraphs).toHaveText(lines)
-    await expect(active).not.toHaveClass(/unsaved/)
   } finally {
     await app.close()
   }
   const reopened = await launchElectron([filePath])
   try {
     await waitForEditor(reopened.page)
-    await expect(reopened.page.locator('.mu-paragraph-content')).toHaveText(['A', 'B', 'C', 'D'])
+    const paragraphs = reopened.page.locator('.mu-paragraph-content')
+    await expect(paragraphs).toHaveText(lines)
+    await paragraphs.nth(2).click()
+    await reopened.page.keyboard.insertText('가운데')
+    lines[2] = '가운데'
+    await saveWithShortcut(reopened.app, reopened.page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe(source())
   } finally {
     await reopened.app.close()
   }
 })
 
-test('a temporary paragraph between blocks stays clean and undoable across tabs', async() => {
+test('blank paragraphs remain editable and undoable across tabs without changing wrapped text', async() => {
   const source = 'First\nline\n\n\nSecond\nline\n'
   const { app, page, filePath } = await launchWithMarkdown(source, { windowLayout: { showTabBar: true } })
   try {
@@ -170,13 +182,12 @@ test('a temporary paragraph between blocks stays clean and undoable across tabs'
     const active = page.locator('.tabs-container > li.active')
     await placeCaretInEditor(page)
     await page.keyboard.press('Enter')
-    await page.keyboard.press('Enter')
     await expect(paragraphs).toHaveText(['First line', '', 'Second line'])
-    await expect(active).not.toHaveClass(/unsaved/)
+    await expect(active).toHaveClass(/unsaved/)
     await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('First\nline\n\n&nbsp;\n\nSecond\nline\n')
     await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'Other')
     await expect(paragraphs).toHaveText(['Other'])
-    expect(readFileSync(filePath, 'utf8')).toBe(source)
     await page.locator('.tabs-container > li').first().click()
     await expect(paragraphs).toHaveText(['First line', '', 'Second line'])
     await sendIpcToRenderer(app, 'mt::editor-edit-action', 'undo')
@@ -188,6 +199,82 @@ test('a temporary paragraph between blocks stays clean and undoable across tabs'
     await page.keyboard.type('Middle')
     await saveWithShortcut(app, page)
     await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('First\nline\n\nMiddle\n\nSecond\nline\n')
+  } finally {
+    await app.close()
+  }
+})
+
+for (const key of ['Enter', 'Shift+Enter']) {
+  test(`${key} at EOF keeps the typing position across Ctrl+S, tab and source switches`, async() => {
+    const original = '문서\r\n본문'
+    const { app, page, filePath } = await launchWithMarkdown(original, { windowLayout: { showTabBar: true } })
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await placeCaretInEditor(page)
+      await page.keyboard.press(key)
+      const expected = key === 'Enter' ? ['문서 본문', ''] : ['문서 본문\n']
+      await expect.poll(() => paragraphs.allTextContents()).toEqual(expected)
+      await saveWithShortcut(app, page)
+      await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'Other')
+      await expect(paragraphs).toHaveText(['Other'])
+      await page.locator('.tabs-container > li').first().click()
+      await expect.poll(() => paragraphs.allTextContents()).toEqual(expected)
+      expect(await getMarkdownContent(page, app)).toBe('문서\n본문')
+      await expect.poll(() => paragraphs.allTextContents()).toEqual(expected)
+      expect(readFileSync(filePath, 'utf8')).toBe(original)
+      await page.keyboard.insertText('다음')
+      await saveWithShortcut(app, page)
+      const saved = key === 'Enter' ? '문서\r\n본문\r\n\r\n다음' : '문서 본문  \r\n다음'
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toBe(saved)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('deleting a middle line and typing into it after a tab switch keeps one paragraph', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('A  \r\nedit  \r\nB', { windowLayout: { showTabBar: true } })
+  try {
+    const paragraphs = page.locator('.mu-paragraph-content')
+    await placeCaretInEditor(page)
+    for (const key of ['Control+Home', 'ArrowDown', 'Home', 'Shift+End', 'Backspace']) {
+      await page.keyboard.press(key)
+    }
+    await expect.poll(() => paragraphs.allTextContents()).toEqual(['A\n\nB'])
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('A  \r\n&nbsp;  \r\nB')
+    await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'Other')
+    await expect(paragraphs).toHaveText(['Other'])
+    await page.locator('.tabs-container > li').first().click()
+    await expect.poll(() => paragraphs.allTextContents()).toEqual(['A\n\nB'])
+    await page.keyboard.insertText('사이')
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('A  \r\n사이  \r\nB')
+  } finally {
+    await app.close()
+  }
+})
+
+test('a source caret move or edit takes precedence over the unfinished final line', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('A')
+  try {
+    const paragraphs = page.locator('.mu-paragraph-content')
+    await placeCaretInEditor(page)
+    await page.keyboard.press('Shift+Enter')
+    await enterSourceMode(page, app)
+    await page.keyboard.press('ControlOrMeta+Home')
+    await exitSourceMode(page, app)
+    await page.keyboard.type('X')
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('XA')
+    await placeCaretInEditor(page)
+    await page.keyboard.press('Enter')
+    await setSourceMarkdown(page, app, 'XA\n\n&nbsp;\n\nB')
+    await expect(paragraphs).toHaveText(['XA', '', 'B'])
+    await paragraphs.nth(1).click()
+    await page.keyboard.type('Y')
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('XA\n\nY\n\nB')
   } finally {
     await app.close()
   }

@@ -1,0 +1,55 @@
+name: Publish the two verified Mac release assets
+
+on:
+  push:
+    branches: ['release/macos-v0.24.0-github.2']
+    paths: ['.github/workflows/mac-attach.yml']
+
+env:
+  SOURCE: 27e73941de89fe6afba64ca023ebeaa2a3f1d50b
+  TAG: v0.24.0-github.2
+
+permissions:
+  contents: read
+
+jobs:
+  attach:
+    if: github.repository == 'lee-seungjae/marktext'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: cross-dmg-arm64
+          run-id: 49415517161
+          github-token: ${{ github.token }}
+      - name: Retrieve the tested Intel image from the same release source
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: dmg-x64
+          run-id: 49411752768
+          github-token: ${{ github.token }}
+      - name: Append only verified macOS files to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          gh api "repos/$GH_REPO/releases/482353249" | jq -e --arg tag "$TAG" --arg sha "$SOURCE" '
+            .tag_name == $tag and .target_commitish == $sha and .draft == false and
+            ([.assets[].id] | sort) == [881964902,881964906]'
+          gh api "repos/$GH_REPO/actions/jobs/152088649960" | jq -e '
+            .run_id == 49411752768 and .conclusion == "success" and .head_sha == "cc58c8cad85a5fe01cdd8187331c2d2438b594c3"'
+          gh api "repos/$GH_REPO/actions/runs/49411752768/artifacts" | jq -e '
+            any(.artifacts[]; .id == 16818139500 and .name == "dmg-x64" and .digest == "sha256:89cc628eb8319e5000e890d3f3c8e6a7db10f974da481655fbe3d51ab98a12cc")'
+          gh api "repos/$GH_REPO/actions/jobs/152101903023" | jq -e '
+            .run_id == 49415517161 and .conclusion == "success" and .head_sha == "12700a689ed1e2d4dfad19f930451df64dc17838"'
+          printf '%s  %s\n' \
+            e65a14ba17ffb25686d9131093253393623f312aa34259391a3354836bd769c7 MarkText-GitHub-mac-arm64.dmg \
+            172f5e2b7f1d78f266adeeb3a5be5a610639e2d506ccd8cae8143a208ada9cef MarkText-GitHub-mac-x64.dmg | tee SHA256SUMS-macOS.txt
+          sha256sum -c SHA256SUMS-macOS.txt
+          gh release upload "$TAG" MarkText-GitHub-mac-{arm64,x64}.dmg SHA256SUMS-macOS.txt

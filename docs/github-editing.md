@@ -22,10 +22,15 @@ Windows x64에서 ZIP 전체를 새 폴더에 압축 해제한다. 다른 MarkTe
 
 | 동작 | 편집 결과 | Markdown 저장 결과 |
 | --- | --- | --- |
-| Enter | 문단을 둘로 분리 | 빈 줄 하나 |
+| 문단 중간에서 Enter | 문단을 둘로 분리 | 빈 줄 하나 |
+| 문단 끝에서 Enter | 다음 문단을 입력할 자리 생성 | 내용을 입력할 때까지 원문 유지 |
+| 빈 문단에서 Enter | 현재 위치 유지 | 변경 없음 |
+| 빈 문단에서 Backspace | 빈 문단 제거 | 다른 문단의 원문 유지 |
 | Shift+Enter | 문단 안에서 한 줄 내림 | 공백 두 칸과 개행 |
 | 윗줄 끝에서 Backspace | 윗줄 마지막 글자 삭제 | 명시적 개행 유지 |
 | 윗줄 끝에서 Delete 또는 아랫줄 처음에서 Backspace | 두 줄 연결 | 개행과 표시용 공백 제거 |
+
+문서 최상위의 일반 문단에서 A를 입력하고 Enter를 한 번, 두 번, 열 번 누른 뒤 B를 입력한 결과는 모두 `A\n\nB`이다. 비어 있는 문단에서는 Enter를 반복해도 실행 취소 기록이 추가되지 않는다. 두 문단 사이에 이미 빈 문단이 있으면 앞 문단 끝이나 뒤 문단 시작에서 Enter로 그 자리를 다시 선택할 수 있다. 원래 파일에 있던 여러 빈 줄은 수정하지 않은 부분에서 유지된다. 목록과 인용문의 Enter 동작은 기존과 같다.
 
 예를 들어 Hello 뒤에 Shift+Enter를 누르고 World를 입력한다. 위쪽 화살표, End, Backspace를 차례로 누르면 첫 줄이 Hell로 바뀌고 둘째 줄은 World로 남는다. Ctrl+S로 저장하면 파일 내용은 `Hell  \nWorld`가 된다. 여기서 `\n`은 실제 개행을 뜻한다.
 
@@ -59,7 +64,8 @@ pnpm run build:win:x64
 
 ## 변경 범위와 한계
 
-- Muya의 `state/paragraphBreaks.ts`는 인라인 토큰으로 문단의 단순 개행을 공백 하나로, 명시적 개행을 LF 하나로 변환한다. `inline/parser/lexer.ts`는 편집 중인 일반 문단에서만 이 LF를 명시적 개행으로 해석한다. `state/stateToMarkdown.ts`와 `clipboard/copyData.ts`는 저장, 내보내기, 선택 영역 복사 시 공백 두 칸을 붙인다. 인라인 코드와 여러 줄 링크 참조 정의는 변환에서 제외한다. 렌더러, CSS, 문단과 목록의 Enter 처리, Undo 기록은 기존 구현을 사용한다. 한글 조합 중인 Enter는 IME에 맡긴다.
+- Muya의 `state/paragraphBreaks.ts`는 인라인 토큰으로 문단의 단순 개행을 공백 하나로, 명시적 개행을 LF 하나로 변환한다. `inline/parser/lexer.ts`는 편집 중인 일반 문단에서만 이 LF를 명시적 개행으로 해석한다. `state/stateToMarkdown.ts`와 `clipboard/copyData.ts`는 저장, 내보내기, 선택 영역 복사 시 공백 두 칸을 붙인다. 인라인 코드와 여러 줄 링크 참조 정의는 변환에서 제외한다. 렌더러, CSS, 목록의 Enter 처리와 Undo 기록은 기존 구현을 사용한다. 한글 조합 중인 Enter는 IME에 맡긴다.
+- `block/content/paragraphContent/index.ts`는 최상위의 빈 문단에서 일반 Enter를 무시한다. 문자 수가 0인 최상위 문단만 저장과 원문 비교에서 제외한다. 공백이나 탭을 직접 입력한 경우는 별도로 지우지 않는다. 탭을 바꾸는 동안에는 빈 문단의 위치를 탭별 Undo 기록과 함께 메모리에 유지한다. 파일을 다시 열거나 소스 모드에서 돌아오면 Markdown에 기록된 문단만 남는다.
 - `selection/offsetCursor.ts`는 모드 전환 시 선택 영역이 속한 블록만 기존 `fast-diff`로 비교해 편집 화면과 원문 사이의 위치를 맞춘다. 소스에서 개행 표시 공백 사이에 있던 커서는 편집 화면의 윗줄 끝에 놓인다.
 - `muya.ts`와 `state/sourceBlocks.ts`가 로드 시점의 최상위 블록과 구분 공백을 메모리에 보관한다. 저장용 `getMarkdown(true)`는 같은 위치 또는 공통 접미부의 동일한 블록을 원문으로 복원한다. 목록과 인용문은 컨테이너 하나가 보존 단위다. 최상위 토큰과 상태를 대응시킬 수 없으면 변경 후 기존 직렬화기로 돌아간다. 복잡한 블록 이동, 컨테이너 내부 편집, 경계 변경에서는 추가 diff가 생길 수 있다. 큰 문서는 로드 시 추가 토큰화와 스냅샷 메모리가 필요하다.
 - `packages/desktop/src/renderer/src/components/editorWithTabs/editor.vue`는 저장용 문자열과 이미지 콜백을 연결한다. `muya/src/clipboard`는 실제 경로가 결정된 뒤 삽입한다. 데스크톱 preload, IPC 타입, main/ipc/fs 및 main/filesystem/clipboardAsset은 PNG 변환과 배타 생성을 담당한다. 심볼릭 링크로 연결한 assets 폴더는 거부한다.
@@ -68,14 +74,14 @@ pnpm run build:win:x64
 ## 검증 결과
 
 - Node.js 24.22.3과 pnpm 10.33.4에서 타입 검사, 프로덕션 빌드, Muya 순환 참조 검사에 통과했다. 루트 및 수정한 Muya 파일의 lint에 오류가 없고 기존 경고가 남아 있다.
-- CommonMark 및 GFM 명세 테스트 1,347개와 `githubEditing.spec.ts`의 44개가 통과했다. 배지 링크의 GFM HTML, 개행 양옆의 커서 위치, 한글 조합 이벤트, 붙여넣기, 선택 영역 복사, Undo와 Redo, 원문 보존 및 저장 후 재로드를 포함한다.
-- 전체 단위 테스트 결과는 아래 표에 정리했다. 실패한 세 테스트는 수정 전 정식 릴리스 d6c5db0에서도 동일한 조건으로 재현했다. 데스크톱의 `pandoc-discovery` 두 건은 `/usr/bin`에 Pandoc이 없는 상황을 가정한다. Muya의 `fancyLists` 한 건은 설치된 Pandoc 3.1.11.1이 중첩 로마 숫자 목록을 다르게 해석해서 실패했다.
+- CommonMark 및 GFM 명세 테스트 1,347개와 `githubEditing.spec.ts`의 55개가 통과했다. 배지 링크의 GFM HTML, 개행 양옆의 커서 위치, 한글 조합 이벤트, 붙여넣기, 선택 영역 복사, Undo와 Redo, 원문 보존 및 저장 후 재로드를 포함한다.
+- 아래 표는 전체 단위 테스트에 파일별 재실행 결과를 반영한 집계다. Muya 전체 실행 중 실패한 파일 3개를 최종 코드에서 하나씩 재실행했다. 문서 맨 앞의 빈 문단 삭제를 수정한 뒤 편집 테스트 55개가 통과했고, 병렬 실행에서 시간 제한을 넘겼던 대용량 문서 검색 테스트를 포함해 검색 테스트 16개가 통과했다. 실패한 세 테스트는 수정 전 정식 릴리스 d6c5db0에서도 동일한 조건으로 재현했다. 데스크톱의 `pandoc-discovery` 두 건은 `/usr/bin`에 Pandoc이 없는 상황을 가정한다. Muya의 `fancyLists` 한 건은 설치된 Pandoc 3.1.11.1이 중첩 로마 숫자 목록을 다르게 해석해서 실패했다.
 
 | 단위 테스트 | 통과 | 실패 |
 | --- | ---: | ---: |
 | 데스크톱 | 1,764 | 2 |
-| Muya | 5,101 | 1 |
+| Muya | 5,112 | 1 |
 
-Linux Xvfb에서 Electron 45와 Playwright로 `packages/desktop/test/e2e/github-editing.spec.ts` 세 건을 통과했다. Electron 창에 Ctrl+S 키 입력을 전달하고 디스크의 실제 파일을 비교했다. Shift+Enter 이후 윗줄 끝의 Backspace와 Delete, 다음 줄 시작의 Backspace, 소스 모드에서 표시 공백을 지운 경우, CRLF와 변경하지 않은 문단의 원문 보존을 검증했다. 클립보드에 PNG를 넣고 Ctrl+V를 눌러 상대경로, 즉시 표시, 문서 저장 취소 및 재시도, 한글 경로에서 파일을 다시 열었을 때의 이미지 표시도 확인했다. 저장 대화상자 응답은 테스트가 지정했다.
+Linux Xvfb에서 Electron 45와 Playwright로 `packages/desktop/test/e2e/github-editing.spec.ts` 다섯 건을 통과했다. Enter를 1회, 2회, 10회 누른 뒤 다음 문단을 입력해 저장한 파일을 다시 열었다. 탭 전환 후 빈 문단 복원, 실행 취소와 다시 실행, 변경 표시, 맨 앞 빈 문단 삭제를 검증했다. Electron 창에 Ctrl+S 키 입력을 전달하고 디스크의 실제 파일을 비교했다. Shift+Enter 이후 윗줄 끝의 Backspace와 Delete, 다음 줄 시작의 Backspace, 소스 모드에서 표시 공백을 지운 경우, CRLF와 변경하지 않은 문단의 원문 보존을 검증했다. 클립보드에 PNG를 넣고 Ctrl+V를 눌러 상대경로, 즉시 표시, 문서 저장 취소 및 재시도, 한글 경로에서 파일을 다시 열었을 때의 이미지 표시도 확인했다. 저장 대화상자 응답은 테스트가 지정했다.
 
 Windows x64 패키지의 실행 파일 형식, 앱 코드와 빌드 산출물의 동일성, 네이티브 모듈과 ZIP 무결성을 검사했다. 실제 Windows GUI에서의 Ctrl+S, Microsoft 한글 IME, Win+Shift+S 캡처, 탐색기 연결, 서로 다른 저장소 동시 편집은 검증하지 못했다. 설치 프로그램과 서명은 이번 배포에 포함되지 않는다.

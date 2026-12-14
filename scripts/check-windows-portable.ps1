@@ -18,7 +18,7 @@ $shell = New-Object -ComObject WScript.Shell
 function Send-TestKey([string]$keys) {
     if ($app.HasExited -or !$shell.AppActivate($app.Id)) { throw 'MarkText has no active window' }
     Start-Sleep -Milliseconds 100
-    [Windows.Forms.SendKeys]::SendWait($keys)
+    $shell.SendKeys($keys)
     Start-Sleep -Milliseconds 350
 }
 function Read-TestDocument {
@@ -35,12 +35,15 @@ try {
     Start-Sleep -Seconds 2
     Send-TestKey '^{END}'
     Send-TestKey 'x'
+    Send-TestKey '^s'
+    Start-Sleep -Seconds 1
+    Write-Host "Document after typing x: $(ConvertTo-Json -InputObject (Read-TestDocument) -Compress)"
     Send-TestKey '+{ENTER}'
     Send-TestKey 'y'
     Send-TestKey '^s'
     $expected = "Hello Worldx  `r`ny"
     for ($i = 0; $i -lt 20 -and (Read-TestDocument) -cne $expected; $i++) { Start-Sleep -Milliseconds 250 }
-    if ((Read-TestDocument) -cne $expected) { throw "Unexpected Ctrl+S result: $(Read-TestDocument)" }
+    if ((Read-TestDocument) -cne $expected) { throw "Unexpected Ctrl+S result: $(ConvertTo-Json -InputObject (Read-TestDocument) -Compress)" }
     Write-Host 'PASS: packaged marktext.exe, Korean path, Shift+Enter, Ctrl+S and CRLF'
     $image = [Drawing.Bitmap]::new(13, 7)
     try {
@@ -58,7 +61,7 @@ try {
     Send-TestKey '^s'
     $pattern = '^' + [regex]::Escape($expected) + '!\[\]\((assets/[a-f0-9-]{36}\.png)\)\z'
     for ($i = 0; $i -lt 20 -and (Read-TestDocument) -cnotmatch $pattern; $i++) { Start-Sleep -Milliseconds 250 }
-    if ((Read-TestDocument) -cnotmatch $pattern) { throw "Unexpected Ctrl+V result: $(Read-TestDocument)" }
+    if ((Read-TestDocument) -cnotmatch $pattern) { throw "Unexpected Ctrl+V result: $(ConvertTo-Json -InputObject (Read-TestDocument) -Compress)" }
     $png = [Drawing.Bitmap]::FromFile((Join-Path $folder $Matches[1]))
     try {
         if ($png.Width -ne 13 -or $png.Height -ne 7 -or $png.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid) {

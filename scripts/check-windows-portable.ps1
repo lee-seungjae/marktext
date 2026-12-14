@@ -15,10 +15,30 @@ $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $exePath = (Resolve-Path -LiteralPath $Exe).Path
 $app = Start-Process -FilePath $exePath -ArgumentList ('--user-data-dir "' + $profilePath + '" "' + $file + '"') -PassThru
 $shell = New-Object -ComObject WScript.Shell
-function Send-TestKey([string]$keys) {
-    if ($app.HasExited -or !$shell.AppActivate($app.Id)) { throw 'MarkText has no active window' }
-    Start-Sleep -Milliseconds 100
-    $shell.SendKeys($keys)
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TestEditor {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+    public struct Rect { public int left, top, right, bottom; }
+}
+'@
+function Assert-TestFocus {
+    $app.Refresh()
+    if ($app.HasExited -or $app.MainWindowHandle -eq 0 -or
+        [TestEditor]::GetForegroundWindow() -ne $app.MainWindowHandle) { throw 'MarkText lost foreground focus' }
+}
+function Send-TestKey([Windows.Forms.Keys]$Key, [Windows.Forms.Keys]$Modifier = 'None') {
+    Assert-TestFocus
+    if ($Modifier) { [TestEditor]::keybd_event([byte]$Modifier, 0, 0, [UIntPtr]::Zero) }
+    [TestEditor]::keybd_event([byte]$Key, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 50
+    [TestEditor]::keybd_event([byte]$Key, 0, 2, [UIntPtr]::Zero)
+    if ($Modifier) { [TestEditor]::keybd_event([byte]$Modifier, 0, 2, [UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 350
 }
 function Read-TestDocument {
@@ -33,14 +53,25 @@ try {
     }
     Write-Host "Opened window: $($app.MainWindowTitle)"
     Start-Sleep -Seconds 2
-    Send-TestKey '^{END}'
+    [void]$shell.AppActivate($app.Id)
+    Start-Sleep -Milliseconds 500
+    Assert-TestFocus
+    $rect = [TestEditor+Rect]::new()
+    if (![TestEditor]::GetWindowRect($app.MainWindowHandle, [ref]$rect)) { throw 'Window not visible' }
+    $x = [int](($rect.left + $rect.right) / 2)
+    $y = [int](($rect.top + $rect.bottom) / 2)
+    [void][TestEditor]::SetCursorPos($x, $y)
+    [TestEditor]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [TestEditor]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 400
+    Send-TestKey End ControlKey
     Send-TestKey 'x'
-    Send-TestKey '^s'
+    Send-TestKey S ControlKey
     Start-Sleep -Seconds 1
     Write-Host "Document after typing x: $(ConvertTo-Json -InputObject (Read-TestDocument) -Compress)"
-    Send-TestKey '+{ENTER}'
+    Send-TestKey Enter ShiftKey
     Send-TestKey 'y'
-    Send-TestKey '^s'
+    Send-TestKey S ControlKey
     $expected = "Hello Worldx  `r`ny"
     for ($i = 0; $i -lt 20 -and (Read-TestDocument) -cne $expected; $i++) { Start-Sleep -Milliseconds 250 }
     if ((Read-TestDocument) -cne $expected) { throw "Unexpected Ctrl+S result: $(ConvertTo-Json -InputObject (Read-TestDocument) -Compress)" }
@@ -52,13 +83,13 @@ try {
     } finally {
         $image.Dispose()
     }
-    Send-TestKey '^v'
+    Send-TestKey V ControlKey
     for ($i = 0; $i -lt 40; $i++) {
         if (Test-Path (Join-Path $folder 'assets/*.png')) { break }
         Start-Sleep -Milliseconds 250
     }
     Start-Sleep -Seconds 1
-    Send-TestKey '^s'
+    Send-TestKey S ControlKey
     $pattern = '^' + [regex]::Escape($expected) + '!\[\]\((assets/[a-f0-9-]{36}\.png)\)\z'
     for ($i = 0; $i -lt 20 -and (Read-TestDocument) -cnotmatch $pattern; $i++) { Start-Sleep -Milliseconds 250 }
     if ((Read-TestDocument) -cnotmatch $pattern) { throw "Unexpected Ctrl+V result: $(ConvertTo-Json -InputObject (Read-TestDocument) -Compress)" }

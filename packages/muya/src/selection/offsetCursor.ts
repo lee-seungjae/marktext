@@ -2,6 +2,7 @@ import type Content from '../block/base/content';
 import type { ScrollPage } from '../block/scrollPage';
 import type { TState } from '../state/types';
 import type { ITextSelectionState } from './types';
+import diff from 'fast-diff';
 import { contentPath } from './state';
 import { SelectionType } from './types';
 
@@ -20,6 +21,46 @@ export interface IIndexCursor {
 // to occur in documents. Non-ASCII control/PUA markers may be stripped.
 const ANCHOR_SENTINEL = 'mUyAcUrSoRzZqAnChOr9x7kPvWb';
 const FOCUS_SENTINEL = 'mUyAcUrSoRzZqFoCuS4t2nDhGj';
+
+// Only the blocks containing the selection need alignment. The file may retain
+// soft wraps, indentation and backslash breaks absent from the editing model.
+export function remapSentinels(marked: string, target: string): string {
+    const markers = [ANCHOR_SENTINEL, FOCUS_SENTINEL]
+        .map(text => ({ text, index: marked.indexOf(text) }))
+        .filter(marker => marker.index >= 0)
+        .sort((a, b) => a.index - b.index);
+    if (!markers.length)
+        return target;
+
+    const clean = marked.replace(ANCHOR_SENTINEL, '').replace(FOCUS_SENTINEL, '');
+    if (clean === target)
+        return marked;
+
+    const changes = diff(clean, target);
+    let shift = 0;
+    let result = target;
+    for (const marker of markers) {
+        const offset = marker.index - shift;
+        let from = 0;
+        let to = 0;
+        for (const [op, text] of changes) {
+            if (op === diff.INSERT) {
+                to += text.length;
+                continue;
+            }
+            if (op === diff.EQUAL)
+                to += Math.min(text.length, offset - from);
+            from += text.length;
+            // A replaced wrap has an insertion after the deleted whitespace.
+            if (from > offset || (from === offset && op === diff.EQUAL))
+                break;
+        }
+        const at = to + shift;
+        result = result.slice(0, at) + marker.text + result.slice(at);
+        shift += marker.text.length;
+    }
+    return result;
+}
 
 function _clampOffset(offset: number, length: number): number {
     if (!Number.isInteger(offset))
@@ -78,16 +119,21 @@ interface ISentinelHit {
 }
 
 // Find a marker without mutating the transient tree; offsets exclude that marker.
-function _findSentinel(scrollPage: ScrollPage, sentinel: string): ISentinelHit | null {
+function _findSentinel(scrollPage: ScrollPage, sentinel: string, original?: readonly TState[]): ISentinelHit | null {
     let hit: ISentinelHit | null = null;
 
     scrollPage.depthFirstTraverse((node) => {
         if (hit || !node.isContent())
             return;
 
-        const idx = node.text.indexOf(sentinel);
-        if (idx > -1)
-            hit = { block: node, offset: idx };
+        if (!node.text.includes(sentinel))
+            return;
+
+        // Inserting a sentinel inside a hard-break marker can change its parse.
+        const field = original && _textField(original, contentPath(node));
+        const clean = field && field.holder[field.key];
+        const text = typeof clean === 'string' ? remapSentinels(node.text, clean) : node.text;
+        hit = { block: node, offset: text.indexOf(sentinel) };
     });
 
     return hit;
@@ -95,9 +141,9 @@ function _findSentinel(scrollPage: ScrollPage, sentinel: string): ISentinelHit |
 
 // Return sentinel-free paths and offsets, or null when neither endpoint resolves.
 // Do not retain block references: the caller replaces the transient tree immediately.
-export function resolveSentinelCursor(scrollPage: ScrollPage): ITextSelectionState | null {
-    const anchorHit = _findSentinel(scrollPage, ANCHOR_SENTINEL);
-    const focusHit = _findSentinel(scrollPage, FOCUS_SENTINEL);
+export function resolveSentinelCursor(scrollPage: ScrollPage, original?: readonly TState[]): ITextSelectionState | null {
+    const anchorHit = _findSentinel(scrollPage, ANCHOR_SENTINEL, original);
+    const focusHit = _findSentinel(scrollPage, FOCUS_SENTINEL, original);
 
     if (!anchorHit && !focusHit)
         return null;
@@ -131,6 +177,25 @@ export function resolveSentinelCursor(scrollPage: ScrollPage): ITextSelectionSta
     };
 }
 
+function _textField(state: readonly TState[], path: readonly (string | number)[]) {
+    if (path.length === 0)
+        return null;
+
+    let node: unknown = state;
+    for (let i = 0; i < path.length - 1; i++) {
+        if (node == null || typeof node !== 'object')
+            return null;
+        node = (node as Record<string | number, unknown>)[path[i]!];
+    }
+
+    const key = path[path.length - 1]!;
+    if (node == null || typeof node !== 'object')
+        return null;
+
+    const holder = node as Record<string | number, unknown>;
+    return { holder, key };
+}
+
 // Mutate the supplied state at a text path with a clamped offset.
 // Return false when the path has no string text; callers must supply a throwaway clone.
 function _injectSentinelAtPath(
@@ -139,21 +204,11 @@ function _injectSentinelAtPath(
     offset: number,
     sentinel: string,
 ): boolean {
-    if (path.length === 0)
+    const field = _textField(state, path);
+    if (!field)
         return false;
 
-    let node: unknown = state;
-    for (let i = 0; i < path.length - 1; i++) {
-        if (node == null || typeof node !== 'object')
-            return false;
-        node = (node as Record<string | number, unknown>)[path[i]!];
-    }
-
-    const key = path[path.length - 1]!;
-    if (node == null || typeof node !== 'object')
-        return false;
-
-    const holder = node as Record<string | number, unknown>;
+    const { holder, key } = field;
     const text = holder[key];
     if (typeof text !== 'string')
         return false;

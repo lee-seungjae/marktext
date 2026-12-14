@@ -1156,9 +1156,10 @@ export class Muya {
         // without an intermediate paint. setContent clears history, so preserve it here.
         const savedHistory = this.getHistory();
 
+        const original = this.options.githubParagraphBreaks ? this.editor.jsonState.rawState : undefined;
         this.editor.setContent(sentinelMarkdown);
-        const cursor = resolveSentinelCursor(this.editor.scrollPage!);
-        this.editor.setContent(cleanMarkdown);
+        const cursor = resolveSentinelCursor(this.editor.scrollPage!, original);
+        this.editor.setContent(original ? [...original] : cleanMarkdown);
         this.setHistory(savedHistory);
 
         if (!cursor)
@@ -1184,8 +1185,9 @@ export class Muya {
         if (!sentinelState)
             return null;
 
-        const sentinelMarkdown
-            = this.editor.jsonState.getMarkdownFromState(sentinelState);
+        const sentinelMarkdown = this._sourceBlocks
+            ? this._sourceBlocks.serialize(sentinelState, this.options, this.editor.jsonState.rawState)
+            : this.editor.jsonState.getMarkdownFromState(sentinelState);
 
         return locateSentinelOffsets(sentinelMarkdown);
     }

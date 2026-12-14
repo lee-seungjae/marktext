@@ -243,3 +243,39 @@ describe('logical paragraph breaks', () => {
         expect(boot(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
     });
 });
+
+describe('source mode positions around paragraph breaks', () => {
+    it.each([
+        [1, 0, 1],
+        [2, 1, 0],
+        [3, 1, 1],
+        [4, 2, 0],
+        [5, 2, 1],
+    ])('maps logical offset %i through original soft and hard breaks', (offset, line, ch) => {
+        const source = 'A\nB\\\nC';
+        const muya = boot(source);
+        caret(muya, offset);
+        const position = { line, ch };
+        const cursor = { anchor: position, focus: position };
+        expect(muya.getCursorOffset()).toEqual(cursor);
+        expect(muya.setCursorByOffset(cursor)).toBe(true);
+        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(offset);
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it.each(['A  \nB', 'A\\\nB'])('places source carets inside the marker at the end of the first line of %j', (source) => {
+        const muya = boot(source);
+        const cursor = { anchor: { line: 0, ch: 2 }, focus: { line: 0, ch: 3 } };
+        expect(muya.setCursorByOffset(cursor)).toBe(true);
+        expect(muya.editor.selection.getTextSelection()?.anchor.offset).toBe(1);
+        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(1);
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('counts source wraps and extra blank lines before the edited block', () => {
+        const muya = boot('A\nB\n\n\nC  \nD');
+        const block = muya.editor.scrollPage!.lastContentInDescendant()!;
+        block.setCursor(0, 2, true);
+        expect(muya.getCursorOffset()).toEqual({ anchor: { line: 4, ch: 0 }, focus: { line: 5, ch: 0 } });
+    });
+});

@@ -1,5 +1,6 @@
 import type { IMuyaOptions } from '../types';
 import type { TState } from './types';
+import { remapSentinels } from '../selection/offsetCursor';
 import { lexBlock } from '../utils/marked';
 import StateToMarkdown from './stateToMarkdown';
 
@@ -27,10 +28,10 @@ export class SourceBlocks {
             this._gaps.push(_source.slice(end));
     }
 
-    serialize(states: TState[], options: IMuyaOptions): string {
-        const keys = states.map(state => JSON.stringify(state));
+    serialize(states: TState[], options: IMuyaOptions, unmarked?: readonly TState[]): string {
+        const keys = (unmarked ?? states).map(state => JSON.stringify(state));
         const sameLength = keys.length === this._keys.length;
-        if (sameLength && keys.every((key, i) => key === this._keys[i]))
+        if (!unmarked && sameLength && keys.every((key, i) => key === this._keys[i]))
             return this._source;
 
         const writer = new StateToMarkdown(options);
@@ -52,9 +53,9 @@ export class SourceBlocks {
             const adjacent = unchanged && (i === 0 ? j === 0 : keys[i - 1] === this._keys[j - 1]);
             const separated = sameLength && j === i && this._gaps[j].includes('\n\n');
             const prefix = adjacent || separated ? this._gaps[j] : i === 0 ? '' : `\n${gap}`;
-            const body = unchanged && !chunk.includes('<!-- -->')
-                ? this._raw[j]
-                : chunk.slice(gap.length).replace(/\n$/, '');
+            let body = chunk.slice(gap.length).replace(/\n$/, '');
+            if (unchanged && !chunk.includes('<!-- -->'))
+                body = unmarked ? remapSentinels(body, this._raw[j]) : this._raw[j];
             parts.push(prefix, body);
         });
         parts.push(this._gaps[this._keys.length]);

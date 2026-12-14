@@ -1,8 +1,19 @@
 import { expect, test } from '@playwright/test'
+import type { KeyboardInputEvent } from 'electron'
 import type { ElectronApplication, Page } from 'playwright'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { launchElectron, launchWithMarkdown, placeCaretInEditor, sendIpcToRenderer, setSourceMarkdown, waitForEditor } from './helpers'
+import { launchElectron, launchWithMarkdown, placeCaretInEditor, setSourceMarkdown, waitForEditor } from './helpers'
+
+async function saveWithShortcut(app: ElectronApplication, page: Page) {
+  const win = await app.browserWindow(page)
+  await win.evaluate((window) => {
+    window.focus()
+    const modifiers: KeyboardInputEvent['modifiers'] = process.platform === 'darwin' ? ['meta'] : ['control']
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers })
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'S', modifiers })
+  })
+}
 
 async function pasteBitmap(app: ElectronApplication, page: Page) {
   await app.evaluate(async({ clipboard, nativeImage, ClipboardItem }) => {
@@ -19,13 +30,13 @@ test('opens a file, edits across modes and saves a clipboard PNG next to the doc
     const first = page.locator('.mu-paragraph-content').first()
     await expect(first).toHaveText('Hello World', { useInnerText: true })
     expect(await first.textContent()).toBe('Hello World')
-    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await saveWithShortcut(app, page)
     await placeCaretInEditor(page)
     expect(readFileSync(filePath, 'utf8')).toBe(original)
     await page.keyboard.press('Shift+Enter')
     await page.keyboard.type('Next')
     await expect(first).toContainText('Next')
-    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await saveWithShortcut(app, page)
     await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('Hello World  \r\nNext\r\n\r\n한글\r\n문단')
     await setSourceMarkdown(page, app, 'Source\nmode\n\n한글\n문단')
     await expect.poll(() => first.textContent()).toBe('Source mode')
@@ -34,7 +45,7 @@ test('opens a file, edits across modes and saves a clipboard PNG next to the doc
     await expect.poll(() => first.locator('img').evaluateAll(imgs =>
       imgs.some(img => (img as HTMLImageElement).naturalWidth === 1)
     )).toBe(true)
-    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await saveWithShortcut(app, page)
     const read = () => readFileSync(filePath, 'utf8')
     await expect.poll(read).toMatch(/^Source mode!\[\]\(assets\/[a-f0-9-]+\.png\)\r\n\r\n한글\r\n문단$/)
     const asset = read().split('(')[1].split(')')[0]
@@ -68,7 +79,7 @@ test('first bitmap waits for Save As and survives reopening from a Korean path',
     await placeCaretInEditor(page)
     await pasteBitmap(app, page)
     await expect(page.locator('.mu-editor img')).toHaveCount(1)
-    await sendIpcToRenderer(app, 'mt::editor-ask-file-save')
+    await saveWithShortcut(app, page)
     await expect.poll(() => readFileSync(filePath, 'utf8').trim()).toMatch(/^!\[\]\(assets\/[a-f0-9-]+\.png\)$/)
   } finally {
     await app.close()
@@ -78,5 +89,36 @@ test('first bitmap waits for Save As and survives reopening from a Korean path',
     await expect(reopened.page.locator('.mu-editor img')).toHaveJSProperty('naturalWidth', 1)
   } finally {
     await reopened.app.close()
+  }
+})
+
+test('edits a hard break with the keyboard without exposing Markdown spaces', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('Hello')
+  try {
+    const paragraph = page.locator('.mu-paragraph-content').first()
+    const check = async(text: string, markdown: string) => {
+      await expect.poll(() => paragraph.textContent()).toBe(text)
+      await saveWithShortcut(app, page)
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toBe(markdown)
+    }
+    await placeCaretInEditor(page)
+    await page.keyboard.press('Shift+Enter')
+    await page.keyboard.type('World')
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('End')
+    await page.keyboard.press('Backspace')
+    await check('Hell\nWorld', 'Hell  \nWorld')
+    await page.keyboard.press('Delete')
+    await check('HellWorld', 'HellWorld')
+    await page.keyboard.press('Shift+Enter')
+    await check('Hell\nWorld', 'Hell  \nWorld')
+    await page.keyboard.press('Backspace')
+    await check('HellWorld', 'HellWorld')
+    await setSourceMarkdown(page, app, 'Hell  \nWorld')
+    await check('Hell\nWorld', 'Hell  \nWorld')
+    await setSourceMarkdown(page, app, 'Hell \nWorld')
+    await check('Hell World', 'Hell \nWorld')
+  } finally {
+    await app.close()
   }
 })

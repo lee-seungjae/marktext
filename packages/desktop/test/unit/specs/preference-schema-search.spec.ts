@@ -67,3 +67,11 @@ it('includes auxiliary controls and searches real labels, descriptions and stabl
   expect(matchesSearch(task, 'autoCheck')).toBe(true)
   expect(matchesSearch(task, 'encoding')).toBe(false)
 })
+
+it('offers only Mermaid diagram settings in GitHub editing', () => {
+  const keys = getTranslatedSearchContent().map(entry => entry.key)
+  expect(keys).toContain('mermaidLightTheme')
+  expect(keys).toContain('mermaidDarkTheme')
+  expect(keys).not.toContain('plantumlServer')
+  expect(keys).not.toContain('sequenceTheme')
+})

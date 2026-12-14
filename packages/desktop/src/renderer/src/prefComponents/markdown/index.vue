@@ -188,21 +188,6 @@
           :on-change="(value) => onSelectChange('mermaidDarkTheme', value)"
           more="https://mermaid.js.org/config/theming.html"
         />
-        <cur-select
-          id="setting-sequenceTheme"
-          :description="preferenceLabel('sequenceTheme')"
-          :value="sequenceTheme"
-          :options="getSequenceThemeOptions()"
-          :on-change="(value) => onSelectChange('sequenceTheme', value)"
-          more="https://bramp.github.io/js-sequence-diagrams/"
-        />
-        <text-box
-          id="setting-plantumlServer"
-          :description="preferenceLabel('plantumlServer')"
-          :input="plantumlServer"
-          :on-change="(value) => onSelectChange('plantumlServer', value)"
-          :default-value="'https://www.plantuml.com/plantuml'"
-        />
       </template>
     </compound>
 
@@ -235,15 +220,13 @@ import { usePreferencesStore } from '@/store/preferences'
 import type { PreferencesState } from '@/store/preferences'
 import Bool from '../common/bool/index.vue'
 import CurSelect from '../common/select/index.vue'
-import TextBox from '../common/textBox/index.vue'
 import {
   bulletListMarkerOptions,
   orderListDelimiterOptions,
   getPreferHeadingStyleOptions,
   getListIndentationOptions,
   getFrontmatterTypeOptions,
-  getMermaidThemeOptions,
-  getSequenceThemeOptions
+  getMermaidThemeOptions
 } from './config'
 import { storeToRefs } from 'pinia'
 
@@ -273,9 +256,7 @@ const {
   isHtmlEnabled,
   softNewlineAsSpace,
   mermaidLightTheme,
-  mermaidDarkTheme,
-  sequenceTheme,
-  plantumlServer
+  mermaidDarkTheme
 } = storeToRefs(preferenceStore)
 
 const onSelectChange = (type: keyof PreferencesState, value: unknown): void => {

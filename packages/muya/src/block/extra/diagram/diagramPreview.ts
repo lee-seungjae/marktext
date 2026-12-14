@@ -89,6 +89,12 @@ class DiagramPreview extends Parent {
         this.domNode!.removeAttribute('role');
         this.domNode!.removeAttribute('aria-label');
 
+        // Restored state can contain diagrams created before the desktop switched to Mermaid only.
+        if (this.muya.options.githubFormatting && this._type !== 'mermaid') {
+            this.domNode!.textContent = code;
+            return;
+        }
+
         if (code) {
             this.domNode!.innerHTML = i18n.t('Loading...');
             const { mermaidTheme, vegaTheme, plantumlServer, sequenceTheme } = this.muya.options;

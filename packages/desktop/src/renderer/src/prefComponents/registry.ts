@@ -7,6 +7,7 @@ export interface PreferenceDefinition {
   label: string
   notes?: string
   platform?: 'mac' | 'other'
+  hidden?: boolean
   aliases?: string[]
   fallback?: string
   section?: 'imageFolder' | 'imageUploader'
@@ -280,10 +281,12 @@ export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
     "label": "preferences.markdown.diagrams.mermaidDarkTheme.title"
   },
   "sequenceTheme": {
+    "hidden": true,
     "category": "markdown",
     "label": "preferences.markdown.diagrams.sequenceTheme.title"
   },
   "plantumlServer": {
+    "hidden": true,
     "category": "markdown",
     "label": "preferences.markdown.diagrams.plantumlServer.title"
   },
@@ -416,4 +419,4 @@ export const englishText = (path: string): string => {
   return typeof value === 'string' ? value : path
 }
 export const isPreferenceAvailable = (definition: PreferenceDefinition): boolean =>
-  !definition.platform || (definition.platform === 'mac' ? isMac : !isMac)
+  !definition.hidden && (!definition.platform || (definition.platform === 'mac' ? isMac : !isMac))

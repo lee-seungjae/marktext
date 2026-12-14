@@ -58,6 +58,15 @@ async function settle(): Promise<void> {
 }
 
 describe('leaving the language input with a diagram language', () => {
+    it('keeps a PlantUML language edit as code in GitHub documents', async () => {
+        const muya = bootMuya('```\nA -> B\n```\n');
+        muya.options.githubFormatting = true;
+        typeLanguage(muya, 'plantuml');
+        block(muya, 0).lastContentInDescendant()!.setCursor(0, 0, true);
+        await settle();
+        expect(muya.getState()[0]).toMatchObject({ name: 'code-block', text: 'A -> B', meta: { lang: 'plantuml' } });
+    });
+
     it('turns the code block into a mermaid diagram that keeps the code', async () => {
         const muya = bootMuya('```\ngraph TD\n```\n');
         typeLanguage(muya, 'mermaid');

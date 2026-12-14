@@ -80,7 +80,7 @@ class LangInputContent extends Content {
         if (!codeBlock?.outMostBlock)
             return;
 
-        const type = diagramTypeOfLang(firstWordOfInfo(codeBlock.lang));
+        const type = diagramTypeOfLang(firstWordOfInfo(codeBlock.lang), this.muya.options.githubFormatting);
         if (!type)
             return;
 

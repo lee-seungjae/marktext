@@ -1,4 +1,3 @@
-import type { Muya } from '../muya';
 import type { IMuyaOptions } from '../types';
 import githubMarkdownCss from 'github-markdown-css/github-markdown-light.css?inline';
 import katexCss from 'katex/dist/katex.css?inline';
@@ -54,7 +53,7 @@ export interface IHtmlExportOptions {
 export class MarkdownToHtml {
     private _exportContainer: HTMLDivElement | null = null;
 
-    constructor(public markdown: string, private _muya?: Muya) {}
+    constructor(public markdown: string, private _muya?: { options: Partial<IMuyaOptions> }) {}
 
     private async _renderMermaid() {
         const codes = this._exportContainer!.querySelectorAll(
@@ -228,7 +227,8 @@ export class MarkdownToHtml {
         let headings: IExportHeading[];
         try {
             await this._renderMermaid();
-            await this._renderDiagram();
+            if (!options.githubFormatting)
+                await this._renderDiagram();
 
             // Exported TOC links require matching heading IDs; spec conformance rendering omits this pass.
             headings = this._injectHeadingIds(exportContainer);

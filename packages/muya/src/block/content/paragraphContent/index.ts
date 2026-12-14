@@ -310,7 +310,7 @@ class ParagraphContent extends Format {
 
             case 'code': {
                 const { lang, fenceChar } = match;
-                const diagramType = diagramTypeOfLang(lang);
+                const diagramType = diagramTypeOfLang(lang, this.muya.options.githubFormatting);
                 if (diagramType) {
                     const state = createDiagramState(diagramType);
                     const diagramBlock = ScrollPage.loadBlock(state.name).create(

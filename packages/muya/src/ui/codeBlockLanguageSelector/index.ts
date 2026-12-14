@@ -46,12 +46,13 @@ function newBlockStateForLang(
     matchedLang: string,
     isGfmMath: boolean,
     fenceChar: '`' | '~',
+    githubFormatting = false,
 ) {
     if (isGfmMath)
         return { name: 'math-block', meta: { mathStyle: 'gfm' }, text: '' };
 
     const diagramType = diagramTypeOfLang(typedLang) ?? diagramTypeOfLang(matchedLang);
-    if (diagramType)
+    if (diagramType && (!githubFormatting || diagramType === 'mermaid'))
         return createDiagramState(diagramType);
 
     return {
@@ -93,7 +94,9 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
             else if (block.blockName === 'language-input')
                 lang = text;
 
-            const modes = search(lang);
+            // Leave unsupported fences verbatim instead of accepting a fuzzy language match on Enter.
+            const diagram = diagramTypeOfLang(firstWordOfInfo(lang));
+            const modes = this.muya.options.githubFormatting && diagram && diagram !== 'mermaid' ? [] : search(lang);
             if (modes.length) {
                 this._block = block;
                 this.show(domNode);
@@ -208,6 +211,7 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
                 name,
                 isGfmMath,
                 fenceChar,
+                muya.options.githubFormatting,
             );
 
             const newBlock = ScrollPage.loadBlock(state.name).create(

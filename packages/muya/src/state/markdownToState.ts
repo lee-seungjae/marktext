@@ -30,6 +30,7 @@ interface IMarkdownToStateOptions {
     multilineBlockquote?: boolean;
     githubAlerts?: boolean;
     githubParagraphBreaks?: boolean;
+    githubFormatting?: boolean;
     fancyLists?: boolean;
 };
 
@@ -488,7 +489,7 @@ export class MarkdownToState {
             value = value.replace(/\n+$/, '').replace(/^\n+/, '');
         }
 
-        const diagramType = diagramTypeOfLang(lang);
+        const diagramType = diagramTypeOfLang(lang, this._options.githubFormatting);
         if (diagramType)
             return createDiagramState(diagramType, value);
 

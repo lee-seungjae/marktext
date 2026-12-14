@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { marked } from 'marked';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Muya } from '../../muya';
 import { createTextSelectionState } from '../../selection/state';
@@ -30,7 +31,7 @@ function caret(muya: Muya, offset: number) {
     return block;
 }
 
-describe('GitHub document editing', () => {
+describe('editing GitHub documents', () => {
     it.each([
         ['A\nB', 'A B'],
         ['한글 \n  문단', '한글 문단'],
@@ -48,7 +49,7 @@ describe('GitHub document editing', () => {
         ['[ref]: /url\n  "title"', '[ref]: /url\n  "title"'],
     ])('parses %j', (source, expected) => {
         const muya = boot(source);
-        expect(muya.getMarkdown()).toBe(expected + '\n');
+        expect(muya.getMarkdown()).toBe(`${expected}\n`);
         const state = muya.getState();
         muya.setContent(muya.getMarkdown());
         expect(muya.getState()).toEqual(state);
@@ -69,6 +70,7 @@ describe('GitHub document editing', () => {
         muya.flush();
         const saved = shiftKey ? 'A  \nB\n' : 'A\n\nB\n';
         expect(muya.getMarkdown()).toBe(saved);
+        expect(muya.getMarkdown(true)).toBe(saved.slice(0, -1));
         muya.undo();
         expect(muya.getMarkdown()).toBe('AB\n');
         muya.redo();
@@ -85,7 +87,7 @@ describe('GitHub document editing', () => {
         const event = new ClipboardEvent('paste', { clipboardData: new DataTransfer() });
         await muya.editor.clipboard.pasteHandler(event, text, html);
         muya.flush();
-        expect(muya.getMarkdown()).toBe(expected + '\n');
+        expect(muya.getMarkdown()).toBe(`${expected}\n`);
     });
 });
 
@@ -95,7 +97,9 @@ describe('source snapshots', () => {
         const muya = boot(source);
         expect(muya.getMarkdown(true)).toBe(source);
         const block = caret(muya, 0);
-        muya.transact(() => { block.text = 'new ' + block.text; });
+        muya.transact(() => {
+            block.text = `new ${block.text}`;
+        });
         muya.flush();
         const saved = muya.getMarkdown(true);
         expect(saved).toBe('new A B  \nC\n\n\n한글\n문단\n\n|a|b|\n|-|-|\n|1|2|');
@@ -137,4 +141,32 @@ it.each(['assets/uuid.png', ''])('pastes only a resolved local bitmap path %j', 
         muya.undo();
         expect(muya.getMarkdown(true)).toBe('note');
     }
+});
+
+it('keeps badge links and explicit breaks equivalent in GFM', () => {
+    const badges = '[![A](a.png)](/a)\n[![B](b.png)](/b)\n[![C](c.png)](/c)';
+    const source = `${badges}\n\n첫 줄\\\n둘째 줄  \n셋째 줄`;
+    const muya = boot(source);
+    const html = (markdown: string) => marked.parse(markdown, { async: false, gfm: true, breaks: false });
+    expect(html(muya.getMarkdown())).toBe(html(source).replaceAll('</a>\n<a', '</a> <a'));
+    expect(html(muya.getMarkdown()).match(/<br>/g)).toHaveLength(2);
+});
+
+it('keeps front matter, math, table, thematic break and heading structure', () => {
+    const source = '---\ntitle: 문서\nauthor: A\n---\n\n# Title\n\n$$\nx\ny\n$$\n\n---\n\n|a|b|\n|---|---|\n|1|2|\n';
+    const muya = boot(source);
+    expect(muya.getState().map(state => state.name)).toEqual(['frontmatter', 'atx-heading', 'math-block', 'thematic-break', 'table']);
+    expect(muya.getMarkdown(true)).toBe(source);
+    expect(boot(muya.getMarkdown()).getState()).toEqual(muya.getState());
+});
+
+it('does not save an accidental soft break after removing a marker', () => {
+    const muya = boot('one  \ntwo\n\nunchanged\ntext');
+    const block = caret(muya, 3);
+    muya.transact(() => {
+        block.text = 'one \ntwo';
+    });
+    muya.flush();
+    expect(muya.getMarkdown(true)).toBe('one two\n\nunchanged\ntext');
+    expect(block.text).toBe('one \ntwo');
 });

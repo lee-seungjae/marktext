@@ -168,6 +168,13 @@ describe('getImageSrc — relative local image paths anchored to window.DIRNAME'
         });
     });
 
+    it('resolves a repository asset under a Korean Windows path', () => {
+        withDirname('D:\\한글 프로젝트\\문서', () => {
+            const url = new URL(getImageSrc('assets/uuid.png').src);
+            expect(decodeURIComponent(url.pathname)).toBe('/D:/한글 프로젝트/문서/assets/uuid.png');
+        });
+    });
+
     it('resolves Windows-drive base dirs with forward slashes', () => {
         withDirname('C:\\Users\\me\\docs', () => {
             expect(getImageSrc('assets\\foo.png').src).toBe(

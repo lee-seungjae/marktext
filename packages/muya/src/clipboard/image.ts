@@ -96,16 +96,13 @@ export async function pasteClipboardImage(clipboard: Clipboard, image: IClipboar
     const revision = muya.editor.jsonState.revision;
     // Keep clipboard bytes out of document snapshots, including auto-save and undo.
     let markdown: string;
-    if ('markdown' in image) {
-        markdown = image.markdown;
-    }
-    else {
+    if (!('markdown' in image)) {
         const src = await muya.options.clipboardBitmap?.(image);
         if (!src)
             return;
         markdown = imageToMarkdown({ src });
     }
-    if ('markdown' in image && image.documentId !== (muya.options.documentId?.() ?? '') && image.src.startsWith('file:')) {
+    else if (image.documentId !== (muya.options.documentId?.() ?? '') && image.src.startsWith('file:')) {
         let src = image.src;
         try {
             src = await muya.options.clipboardImageAction?.(src) || src;
@@ -113,7 +110,10 @@ export async function pasteClipboardImage(clipboard: Clipboard, image: IClipboar
         catch {
             // An absolute reference still works if copying/uploading the asset fails.
         }
-        markdown = withImageSource(markdown, src);
+        markdown = withImageSource(image.markdown, src);
+    }
+    else {
+        markdown = image.markdown;
     }
     if (muya.isReadOnly || !muya.isBlockInDocument(target)
         || muya.editor.jsonState.revision !== revision

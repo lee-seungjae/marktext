@@ -48,6 +48,7 @@ export interface IMuyaOptions {
     multilineBlockquote: boolean;
     githubAlerts: boolean;
     githubParagraphBreaks?: boolean;
+    githubFormatting?: boolean;
     fancyLists: boolean;
     softNewlineAsSpace: boolean;
     autoMoveCheckedToEnd: boolean;

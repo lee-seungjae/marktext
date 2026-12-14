@@ -271,6 +271,11 @@ function clearFormat(token: Token, cursor: IContentCursor) {
     }
 }
 
+export function matchesInlineFormat(token: Token, type: string) {
+    return token.type === type || (token.type === 'html_tag'
+        && (token.tag === type || (type === 'u' && token.tag === 'ins')));
+}
+
 function checkTokenIsInlineFormat(token: Token) {
     const { type } = token;
 
@@ -278,7 +283,7 @@ function checkTokenIsInlineFormat(token: Token) {
         return true;
 
     if (type === 'html_tag')
-        return /^(?:u|sub|sup|mark)$/i.test(token.tag) || isColorSpanToken(token);
+        return /^(?:u|ins|sub|sup|mark)$/i.test(token.tag) || isColorSpanToken(token);
 
     return false;
 }
@@ -1741,12 +1746,7 @@ class Format extends Content {
         const [currentFormats, currentNeighbors] = [formats, neighbors].map(
             item =>
                 item
-                    .filter((format) => {
-                        return (
-                            format.type === type
-                            || (format.type === 'html_tag' && format.tag === type)
-                        );
-                    })
+                    .filter(format => matchesInlineFormat(format, type))
                     .reverse(),
         );
 
@@ -1786,7 +1786,8 @@ class Format extends Content {
                 end.offset -= selected.length - selected.trimEnd().length;
             }
 
-            this._addFormat(type, { start, end });
+            const tag = type === 'u' && this.muya.options.githubFormatting ? 'ins' : type;
+            this._addFormat(tag, { start, end });
 
             if (type === 'image') {
                 requestAnimationFrame(() => {
@@ -1989,6 +1990,8 @@ class Format extends Content {
             case 'sup':
 
             case 'mark':
+
+            case 'ins':
 
             case 'u': {
                 const MARKER = FORMAT_TAG_MAP[type];

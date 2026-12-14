@@ -276,6 +276,7 @@ export function markdownListMarker(list: Pick<IOrderListState | IBulletListState
 }
 
 export interface ITurnoverOptions {
+    githubFormatting?: boolean;
     headingStyle: 'atx' | 'setext'; // setext or atx
     hr: '---';
     bulletListMarker: '-' | '+' | '*'; // -, +, or *

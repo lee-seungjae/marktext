@@ -57,6 +57,16 @@ function emitSelectionChange(
 }
 
 describe('inlineFormatToolbar colour picker', () => {
+    it('omits the color controls and highlights the underline button for ins in GitHub documents', () => {
+        const muya = bootMuya('hello');
+        muya.options.githubFormatting = true;
+        const toolbar = new InlineFormatToolbar(muya);
+        toolbar.status = true;
+        emitSelectionChange(muya, [{ type: 'html_tag', tag: 'ins' }]);
+        expect(toolbar.container!.querySelector('li.item.color')).toBeNull();
+        expect(toolbar.container!.querySelector('.mu-color-swatch')).toBeNull();
+        expect(toolbar.container!.querySelector('li.item.u.active')).toBeTruthy();
+    });
     it('renders a colour button with both swatch rows and a reset', () => {
         const toolbar = new InlineFormatToolbar(bootMuya('hello\n'));
         toolbar.status = true;

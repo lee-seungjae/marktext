@@ -76,6 +76,12 @@ export default class HtmlToMarkdown {
     generate(html: string): string {
         const turndownService = new TurndownService(this._options);
         usePluginsAddRules(turndownService);
+        if (this._options.githubFormatting) {
+            turndownService.addRule('githubUnderline', {
+                filter: ['u', 'ins'],
+                replacement: content => `<ins>${content}</ins>`,
+            });
+        }
 
         // fix #752, but I don't know why the &nbsp; vanished.
         html = html.replace(/<span>&nbsp;<\/span>/g, String.fromCharCode(160));

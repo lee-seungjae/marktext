@@ -83,6 +83,17 @@ describe('editing GitHub documents', () => {
         expect(muya.getMarkdown()).toBe(saved);
     });
 
+    it('pastes rich underlining as ins while leaving HTML in code literal', async () => {
+        const muya = boot('');
+        muya.options.githubFormatting = true;
+        caret(muya, 0);
+        const event = new ClipboardEvent('paste', { clipboardData: new DataTransfer() });
+        const html = '<p><u>선</u> <ins>글</ins> <code>&lt;u&gt;</code></p>';
+        await muya.editor.clipboard.pasteHandler(event, '선 글 <u>', html);
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('<ins>선</ins> <ins>글</ins> `<u>`');
+    });
+
     it.each([
         ['A\r\nB', '', 'A B'],
         ['**A**\nB', '', '**A** B'],

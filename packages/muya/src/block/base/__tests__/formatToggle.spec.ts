@@ -75,6 +75,33 @@ function selectInFirstBlock(muya: Muya, start: number, end: number): Format {
     return content;
 }
 
+describe('underline in GitHub documents', () => {
+    it('wraps the selection with ins and keeps it selected', () => {
+        const muya = bootMuya('한글 본문', { githubFormatting: true, githubParagraphBreaks: true });
+        const content = selectInFirstBlock(muya, 0, 2);
+        const setCursor = vi.spyOn(content, 'setCursor');
+        content.format('u');
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('<ins>한글</ins> 본문');
+        expect(setCursor).toHaveBeenCalledWith(5, 7, true);
+    });
+
+    it.each(['ins', 'u'])('toggles the %s tag off without nesting', (tag) => {
+        const muya = bootMuya(`<${tag}>한글</${tag}> 본문`, { githubFormatting: true });
+        const start = tag.length + 2;
+        const content = selectInFirstBlock(muya, start, start + 2);
+        content.format('u');
+        expect(content.text).toBe('한글 본문');
+    });
+
+    it('keeps existing colors and code spans when formatting adjacent text', () => {
+        const rest = ' <span style="color:red">색</span> `<u>코드</u>`';
+        const content = selectInFirstBlock(bootMuya(`abc${rest}`, { githubFormatting: true }), 0, 3);
+        content.format('u');
+        expect(content.text).toBe(`<ins>abc</ins>${rest}`);
+    });
+});
+
 describe('format.format() toggle-off with the caret inside the formatted run', () => {
     it('strong: `**word**` un-bolds to plain `word`', () => {
         const content = caretInFirstBlock(bootMuya('**word**\n'), 2);

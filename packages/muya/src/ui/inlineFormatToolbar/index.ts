@@ -6,7 +6,7 @@ import type { ColorFormatType, IColorStyle } from '../../utils/colorSpan';
 import type { IBaseOptions, IKeyboardShortcutOptions } from '../types';
 
 import type { FormatToolIcon, IColorSection, IColorSwatch } from './config';
-import Format from '../../block/base/format';
+import Format, { matchesInlineFormat } from '../../block/base/format';
 import { copySelectionState, createTextSelectionState, equalSelections } from '../../selection/state';
 import { SelectionType } from '../../selection/types';
 import { isKeyboardEvent } from '../../utils';
@@ -99,6 +99,8 @@ export class InlineFormatToolbar extends BaseFloat {
         const name = 'mu-format-picker';
         const opts = Object.assign({}, defaultOptions, options);
         super(muya, name, opts);
+        if (muya.options.githubFormatting)
+            this._icons = icons.filter(icon => icon.type !== 'color');
         this.container!.appendChild(this._formatContainer);
         this.floatBox!.classList.add('mu-format-picker-container');
         this.listen();
@@ -304,9 +306,7 @@ export class InlineFormatToolbar extends BaseFloat {
 
         const iconWrapper = h('div.icon-wrapper', iconElement);
 
-        const isActive = formats.some(
-            f => f.type === icon.type || (f.type === 'html_tag' && f.tag === icon.type),
-        );
+        const isActive = formats.some(f => matchesInlineFormat(f, icon.type));
 
         const itemSelector = `li.item.${icon.type}${isActive ? '.active' : ''}`;
 

@@ -61,6 +61,9 @@ const checkedIds = (menu: ReturnType<typeof makeMenu>) =>
   menu.items.filter((i) => i.checked).map((i) => i.id)
 
 describe('createSelectionFormatState', () => {
+  it('recognizes GitHub underline tags in the existing underline menu', () => {
+    expect(createSelectionFormatState([{ type: 'html_tag', tag: 'ins' }])).toEqual({ u: true })
+  })
   it('keys html_tag tokens by their tag (u/sup/sub/mark), not "html_tag"', () => {
     const state = createSelectionFormatState([
       { type: 'html_tag', tag: 'u' },

@@ -40,6 +40,10 @@ export const FORMAT_MARKER_MAP: Record<string, string> = {
 };
 
 export const FORMAT_TAG_MAP: Record<string, ITag> = {
+    ins: {
+        open: '<ins>',
+        close: '</ins>',
+    },
     u: {
         open: '<u>',
         close: '</u>',

@@ -516,7 +516,7 @@ function applyNormalizedPaste(
     html: string,
     pasteType: PasteType,
 ): void {
-    const { bulletListMarker } = clipboard.muya.options;
+    const { bulletListMarker, githubFormatting } = clipboard.muya.options;
     const copyType = getCopyTextType(html, text, pasteType);
 
     const { start, end } = anchorBlock.getCursor()!;
@@ -534,7 +534,7 @@ function applyNormalizedPaste(
     if (/html|text/.test(copyType)) {
         const markdown
             = copyType === 'html' && anchorBlock.blockName !== 'codeblock.content'
-                ? new HtmlToMarkdown({ bulletListMarker }).generate(html)
+                ? new HtmlToMarkdown({ bulletListMarker, githubFormatting }).generate(html)
                 : text;
 
         // Even a single pasted line can introduce block syntax such as a heading or list.

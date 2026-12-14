@@ -1590,11 +1590,8 @@ const createApplicationMenuState = ({
 export const createSelectionFormatState = (formats: SelectionFormat[]): Record<string, boolean> => {
   const state: Record<string, boolean> = {}
   for (const item of formats) {
-    // Underline/superscript/subscript/highlight are carried as `html_tag`
-    // tokens whose `tag` (u/sup/sub/mark) is the real format key the menu
-    // map keys off — the bare `type` would only ever yield `html_tag`.
     const key = item.type === 'html_tag' ? (item.tag as string) : item.type
-    if (key) state[key] = true
+    if (key) state[key === 'ins' ? 'u' : key] = true
   }
   return state
 }

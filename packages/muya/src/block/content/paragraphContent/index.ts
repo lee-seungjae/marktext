@@ -572,7 +572,7 @@ class ParagraphContent extends Format {
             return;
 
         if (event.shiftKey && !this.dropSoftBreakBeforeCursor())
-            return this.shiftEnterHandler(event);
+            return this.shiftEnterHandler(event, this.muya.options.githubParagraphBreaks ? '  \n' : '\n');
 
         // Match before quote/list Enter handling so nested block syntax converts
         // without splitting its enclosing container (#2276).

@@ -15,6 +15,7 @@ import { createDiagramState, diagramTypeOfLang } from '../utils/diagram/fence';
 import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
+import { normalizeParagraphBreaks } from './paragraphBreaks';
 
 const debug = logger('import markdown: ');
 
@@ -28,6 +29,7 @@ interface IMarkdownToStateOptions {
     frontMatter: boolean;
     multilineBlockquote?: boolean;
     githubAlerts?: boolean;
+    githubParagraphBreaks?: boolean;
     fancyLists?: boolean;
 };
 
@@ -370,7 +372,7 @@ export class MarkdownToState {
                 }
                 state = {
                     name: 'paragraph',
-                    text: value,
+                    text: this._options.githubParagraphBreaks ? normalizeParagraphBreaks(value, this._options) : value,
                 };
                 parentList[0].push(state);
                 break;
@@ -380,7 +382,7 @@ export class MarkdownToState {
                 value = token.text;
                 state = {
                     name: 'paragraph' as const,
-                    text: value,
+                    text: this._options.githubParagraphBreaks ? normalizeParagraphBreaks(value, this._options) : value,
                 };
                 parentList[0].push(state);
                 break;

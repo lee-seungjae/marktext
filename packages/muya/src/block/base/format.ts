@@ -1625,15 +1625,16 @@ class Format extends Content {
         needRemovedBlock!.remove();
     }
 
-    protected shiftEnterHandler(event: Event): void {
+    protected shiftEnterHandler(event: Event, lineBreak = '\n'): void {
         event.preventDefault();
         event.stopPropagation();
 
         const { text: oldText } = this;
         const { start, end } = this.getCursor()!;
         this.text
-            = `${oldText.substring(0, start.offset)}\n${oldText.substring(end.offset)}`;
-        this.setCursor(start.offset + 1, end.offset + 1, true);
+            = `${oldText.substring(0, start.offset)}${lineBreak}${oldText.substring(end.offset)}`;
+        const offset = start.offset + lineBreak.length;
+        this.setCursor(offset, offset, true);
     }
 
     // Markdown ends a paragraph at a blank line, so Shift+Enter must not leave an

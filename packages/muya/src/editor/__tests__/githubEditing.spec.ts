@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { Muya } from '../../muya';
+import { createTextSelectionState } from '../../selection/state';
+
+const editors: Muya[] = [];
+
+function boot(markdown: string) {
+    window.MUYA_VERSION = 'test';
+    const host = document.createElement('div');
+    document.body.append(host);
+    const muya = new Muya(host, { markdown, githubParagraphBreaks: true });
+    muya.init();
+    editors.push(muya);
+    return muya;
+}
+
+afterEach(() => {
+    for (const editor of editors.splice(0)) {
+        editor.destroy();
+        editor.domNode.remove();
+    }
+    document.getSelection()?.removeAllRanges();
+});
+
+function caret(muya: Muya, offset: number) {
+    const block = muya.editor.scrollPage!.firstContentInDescendant()!;
+    const point = { block, path: block.path, offset };
+    muya.setSelection(createTextSelectionState(point, point));
+    return block;
+}
+
+describe('GitHub document editing', () => {
+    it.each([
+        ['A\nB', 'A B'],
+        ['한글 \n  문단', '한글 문단'],
+        ['A  \nB', 'A  \nB'],
+        ['A\\\nB', 'A  \nB'],
+        ['A\n\nB', 'A\n\nB'],
+        ['*A\nB* and `C\nD`', '*A B* and `C\nD`'],
+        ['> A\n> B', '> A B'],
+        ['- A\n  B\n  - C\n    D', '- A B\n  - C D'],
+        ['1. A\n   B', '1. A B'],
+        ['- [ ] A\n  B', '- [ ] A B'],
+        ['```js\nA\nB\n```', '```js\nA\nB\n```'],
+        ['    A\n    B', '    A\n    B'],
+        ['<div>\nA\nB\n</div>', '<div>\nA\nB\n</div>'],
+        ['[ref]: /url\n  "title"', '[ref]: /url\n  "title"'],
+    ])('parses %j', (source, expected) => {
+        const muya = boot(source);
+        expect(muya.getMarkdown()).toBe(expected + '\n');
+        const state = muya.getState();
+        muya.setContent(muya.getMarkdown());
+        expect(muya.getState()).toEqual(state);
+    });
+
+    it('leaves composing Enter to the IME', () => {
+        const muya = boot('한글');
+        const block = caret(muya, 1);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+        muya.flush();
+        expect(muya.getMarkdown()).toBe('한글\n');
+    });
+
+    it.each([false, true])('splits, undoes and redoes with shift=%s', (shiftKey) => {
+        const muya = boot('AB');
+        const block = caret(muya, 1);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey, bubbles: true, cancelable: true }));
+        muya.flush();
+        const saved = shiftKey ? 'A  \nB\n' : 'A\n\nB\n';
+        expect(muya.getMarkdown()).toBe(saved);
+        muya.undo();
+        expect(muya.getMarkdown()).toBe('AB\n');
+        muya.redo();
+        expect(muya.getMarkdown()).toBe(saved);
+    });
+
+    it.each([
+        ['A\r\nB', '', 'A B'],
+        ['**A**\nB', '', '**A** B'],
+        ['A\nB\nC', '<p>A<br>B</p><p>C</p>', 'A  \nB\n\nC'],
+    ])('pastes %j', async (text, html, expected) => {
+        const muya = boot('');
+        caret(muya, 0);
+        const event = new ClipboardEvent('paste', { clipboardData: new DataTransfer() });
+        await muya.editor.clipboard.pasteHandler(event, text, html);
+        muya.flush();
+        expect(muya.getMarkdown()).toBe(expected + '\n');
+    });
+});

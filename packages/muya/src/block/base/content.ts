@@ -875,6 +875,9 @@ class Content extends TreeNode {
         if (!isKeyboardEvent(event))
             return;
 
+        if (event.key === EVENT_KEYS.Enter && (event.isComposing || this.isComposed || event.keyCode === 229))
+            return;
+
         if (this.beforeKeydown(event))
             return;
 

@@ -1778,6 +1778,7 @@ onMounted(() => {
     inlineDiff: inlineDiff.value,
     multilineBlockquote: multilineBlockquote.value,
     githubAlerts: githubAlerts.value,
+    githubParagraphBreaks: true,
     disableHtml: !isHtmlEnabled.value,
     softNewlineAsSpace: softNewlineAsSpace.value,
     hideQuickInsertHint: hideQuickInsertHint.value,

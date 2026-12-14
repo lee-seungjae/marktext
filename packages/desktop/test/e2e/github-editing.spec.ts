@@ -15,14 +15,18 @@ import {
   waitForEditor
 } from './helpers'
 
-async function saveWithShortcut(app: ElectronApplication, page: Page) {
+async function pressShortcut(app: ElectronApplication, page: Page, keyCode: 'S' | 'U') {
   const win = await app.browserWindow(page)
-  await win.evaluate((window) => {
+  await win.evaluate((window, keyCode) => {
     window.focus()
     const modifiers: KeyboardInputEvent['modifiers'] = process.platform === 'darwin' ? ['meta'] : ['control']
-    window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'S', modifiers })
-    window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'S', modifiers })
-  })
+    window.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+    window.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+  }, keyCode)
+}
+
+async function saveWithShortcut(app: ElectronApplication, page: Page) {
+  await pressShortcut(app, page, 'S')
 }
 
 async function pasteBitmap(app: ElectronApplication, page: Page) {
@@ -32,6 +36,58 @@ async function pasteBitmap(app: ElectronApplication, page: Page) {
   })
   await page.keyboard.press('ControlOrMeta+v')
 }
+
+test('GitHub defaults render footnotes and both GitHub math forms on first open', async() => {
+  const source = '수식 $`a+b`$과 각주[^a]\n\n```math\na+b\n```\n\n[^a]: 각주 내용'
+  const { app, page } = await launchWithMarkdown(source)
+  try {
+    await expect(page.locator('figure.mu-footnote')).toHaveCount(1)
+    await expect(page.locator('sup.mu-inline-footnote-identifier')).toHaveCount(1)
+    await expect(page.locator('.mu-editor .katex')).toHaveCount(2)
+    expect(await getMarkdownContent(page, app)).toBe(source)
+  } finally {
+    await app.close()
+  }
+})
+
+test('Ctrl+U saves ins, toggles it off and the toolbar has no color picker', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('한글')
+  try {
+    await placeCaretInEditor(page)
+    await page.keyboard.press('Shift+Home')
+    await expect(page.locator('.mu-format-picker .item.u')).toBeVisible()
+    await expect(page.locator('.mu-format-picker .item.color')).toHaveCount(0)
+    await pressShortcut(app, page, 'U')
+    await expect(page.locator('.mu-paragraph-content ins')).toHaveText('한글')
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('<ins>한글</ins>')
+    await pressShortcut(app, page, 'U')
+    await expect(page.locator('.mu-paragraph-content ins')).toHaveCount(0)
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('한글')
+  } finally {
+    await app.close()
+  }
+})
+
+test('Ctrl+V preserves HTML underlines and leaves existing Markdown alone', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('메모\n\n<u>기존</u>')
+  try {
+    await placeCaretInEditor(page)
+    await app.evaluate(async({ clipboard, ClipboardItem }) => {
+      await clipboard.write([new ClipboardItem({
+        'text/plain': '신규',
+        'text/html': new Blob(['<p><u>신규</u></p>'], { type: 'text/html' })
+      })])
+    })
+    await page.keyboard.press('ControlOrMeta+v')
+    await expect(page.locator('.mu-paragraph-content ins')).toHaveText('신규')
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('메모<ins>신규</ins>\n\n<u>기존</u>')
+  } finally {
+    await app.close()
+  }
+})
 
 for (const optIn of [false, true]) {
   test(`Korean emphasis follows CommonMark unless CJK compatibility is enabled (opt-in ${optIn})`, async() => {

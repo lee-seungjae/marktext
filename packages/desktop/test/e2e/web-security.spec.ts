@@ -14,9 +14,11 @@ let page: Page
 let server: Server
 let directory: string
 let origin: string
+const diagramRequests: string[] = []
 
 test.beforeAll(async() => {
-  server = createServer((_request, response) => {
+  server = createServer((request, response) => {
+    if (request.url && request.url !== '/image.svg') diagramRequests.push(request.url)
     response.setHeader('Content-Type', 'image/svg+xml')
     response.end(svg)
   })
@@ -89,16 +91,13 @@ test('local paths and remote images display without CORS headers', async() => {
   await page.screenshot({ path: test.info().outputPath('release-images.png') })
 })
 
-test('PlantUML preview and native export fetch work without CORS headers', async() => {
-  const image = page.locator('.editor-component .mu-diagram-preview img')
-  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(80)
-  const result = await page.evaluate(async(server) => {
-    const image = document.querySelector('.mu-diagram-preview img') as HTMLImageElement
-    const encoded = new URL(image.src).pathname.split('/').pop() ?? ''
-    const result = await window.diagram.fetchPlantuml(server, encoded, 'svg')
-    return result.ok ? { ok: true, text: new TextDecoder().decode(result.data) } : result
-  }, origin)
-  expect(result).toEqual({ ok: true, text: svg })
+test('a saved PlantUML server cannot receive diagram source via preview or export', async() => {
+  await expect(page.locator('.mu-codeblock-content')).toContainText('Alice -> Bob: hello')
+  await expect(page.locator('.mu-diagram-preview img')).toHaveCount(0)
+  const result = await page.evaluate(server =>
+    window.diagram.fetchPlantuml(server, 'SyfFKj2rKt3CoKnELR1Io4ZDoSa70000', 'svg'), origin)
+  expect(result).toEqual({ ok: false, error: 'Invalid PlantUML request' })
+  expect(diagramRequests).toEqual([])
 })
 
 for (const type of ['styledHtml', 'pdf'] as const) {
@@ -114,6 +113,11 @@ for (const type of ['styledHtml', 'pdf'] as const) {
     }).toBeGreaterThan(0)
     const contents = readFileSync(target)
     if (type === 'pdf') expect(contents.subarray(0, 5).toString()).toBe('%PDF-')
-    else expect(contents.toString()).toContain('<img')
+    else {
+      expect(contents.toString()).toContain('<img')
+      expect(contents.toString()).toContain('language-plantuml')
+      expect(contents.toString()).not.toContain(origin + '/svg/')
+    }
+    expect(diagramRequests).toEqual([])
   })
 }

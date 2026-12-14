@@ -16,9 +16,9 @@ import { launchWithMarkdown, waitForMenuReady, sendIpcToRenderer } from './helpe
 // container must resolve to an element inside that same container.
 
 const DOC =
-  '```sequence\n' +
-  'Alice->Bob: Hello Bob, how are you?\n' +
-  'Bob-->Alice: I am good thanks!\n' +
+  '```mermaid\nsequenceDiagram\n' +
+  'Alice->>Bob: Hello Bob, how are you?\n' +
+  'Bob-->>Alice: I am good thanks!\n' +
   '```\n'
 
 interface ReferenceReport {
@@ -86,9 +86,7 @@ test.describe('sequence diagram arrowheads survive PDF export (#2423)', () => {
     app = launched.app
     page = launched.page
     await waitForMenuReady(app)
-    // The vendored js-sequence-diagrams renderer draws from a font-load
-    // callback, so the editor's own copy needs a moment to appear.
-    await page.waitForTimeout(5000)
+    await expect(page.locator('.mu-diagram-preview svg')).toBeVisible({ timeout: 20000 })
   })
 
   test.afterAll(async() => {

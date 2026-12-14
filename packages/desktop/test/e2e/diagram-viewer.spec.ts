@@ -13,9 +13,10 @@ const DOC = [
   '    A["Ada Lovelace"] --> B["Charles Babbage"]',
   '```',
   '',
-  '```sequence',
-  'Alice->Bob: Hello Bob',
-  'Bob-->Alice: Hi Alice',
+  '```mermaid',
+  'sequenceDiagram',
+  'Alice->>Bob: Hello Bob',
+  'Bob-->>Alice: Hi Alice',
   '```',
   '',
   '```mermaid',
@@ -511,9 +512,8 @@ test.describe('diagram viewer', () => {
       .toBeGreaterThan(200)
 
     const svg = await readFile(target, 'utf8')
-    // js-sequence-diagrams emits <text> with no fill attribute; the editor
-    // stylesheet supplies it, so the export has to inline it.
-    expect(svg).toMatch(/<text[^>]*style="[^"]*fill:/)
+    expect(svg).toContain('Hello Bob')
+    expect(svg).toMatch(/\.messageText[^{]*\{[^}]*fill:/)
 
     await expectNoRendererErrors(app)
   })

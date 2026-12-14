@@ -7,7 +7,7 @@ import { clickMenuById, launchWithMarkdown, exitSourceMode, sendIpcToRenderer, t
 
 test('clicking rendered diagrams while reading opens the diagram viewer and retains the lock', async() => {
   const markdown =
-    'Paragraph\n\n```mermaid\nflowchart TD\nA[Reading] --> B[Preview]\n```\n\n```sequence\nAlice->Bob: Reading preview\n```\n'
+    'Paragraph\n\n```mermaid\nflowchart TD\nA[Reading] --> B[Preview]\n```\n\n```mermaid\nsequenceDiagram\nAlice->>Bob: Reading preview\n```\n'
   const { app, page, filePath } = await launchWithMarkdown(markdown)
   try {
     await toggleReadingMode(page)

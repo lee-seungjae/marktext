@@ -64,7 +64,10 @@ try {
     [TestEditor]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
     [TestEditor]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 400
-    Send-TestKey End ControlKey
+    # Clicking below the last line focuses a temporary empty paragraph.
+    # Select the first paragraph explicitly before editing the end of World.
+    Send-TestKey Home ControlKey
+    Send-TestKey End
     Send-TestKey X
     Send-TestKey S ControlKey
     Start-Sleep -Seconds 1

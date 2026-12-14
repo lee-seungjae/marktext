@@ -398,17 +398,21 @@ export class Muya {
         return this._sourceBlocks?.pendingEnd(this.editor.jsonState.rawState);
     }
 
+    private _parseSource(markdown: string, pending?: PendingEnd) {
+        const model = this.editor.jsonState.markdownToState(markdown);
+        this._sourceBlocks = new SourceBlocks(markdown, model, this.options);
+        const last = model.at(-1);
+        if (pending === 'paragraph')
+            model.push({ name: 'paragraph', text: '' });
+        else if (pending === 'line' && last?.name === 'paragraph')
+            last.text += '\n';
+        return model;
+    }
+
     setContent(content: TState[] | string, autoFocus = false, pending?: PendingEnd) {
-        let model = content;
-        if (pending && typeof content === 'string' && this.options.githubParagraphBreaks) {
-            model = this.editor.jsonState.markdownToState(content);
-            this._sourceBlocks = new SourceBlocks(content, model, this.options);
-            const last = model.at(-1);
-            if (pending === 'paragraph')
-                model.push({ name: 'paragraph', text: '' });
-            else if (last?.name === 'paragraph')
-                last.text += '\n';
-        }
+        const model = pending && typeof content === 'string' && this.options.githubParagraphBreaks
+            ? this._parseSource(content, pending)
+            : content;
         this.runDocumentUpdate(() => this.editor.setContent(model, autoFocus && !this.isReadOnly));
         if (model === content)
             this._rememberSource(content);
@@ -454,6 +458,8 @@ export class Muya {
         const reparse = forceRender && Object.keys(options).some(key => PARSE_AFFECTING_OPTIONS.has(key as keyof IMuyaOptions));
         if (forceRender)
             this._prepareDocumentRebuild();
+        // Folding a plain quote joins its lines, so a later reparse must read the original alert marker.
+        const source = reparse && this._sourceBlocks ? this.getMarkdown(true) : undefined;
         if (typeof options.readOnly === 'boolean')
             this.setReadOnly(options.readOnly);
         Object.assign(this.options, options);
@@ -481,7 +487,9 @@ export class Muya {
 
         if (reparse) {
             const { jsonState } = this.editor;
-            jsonState.setContent(jsonState.markdownToState(this.getMarkdown()));
+            jsonState.setContent(source === undefined
+                ? jsonState.markdownToState(this.getMarkdown())
+                : this._parseSource(source, this.getPendingEnd()));
         }
 
         this._forceRender();

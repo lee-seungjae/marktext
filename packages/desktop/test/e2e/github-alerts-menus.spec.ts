@@ -4,7 +4,7 @@ import { launchWithMarkdown, clickMenuById } from './helpers'
 const types = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION']
 
 test('GitHub Alerts application submenu follows preferences and converts the selected alert', async() => {
-  const { app, page } = await launchWithMarkdown('> [!NOTE]\n> Body', { preferences: { githubAlerts: true } })
+  const { app, page } = await launchWithMarkdown('> [!NOTE]\n> Body')
   try {
     await expect(page.locator('.mu-github-alert')).toHaveCount(1)
     const menu = await app.evaluate(({ Menu }) => {

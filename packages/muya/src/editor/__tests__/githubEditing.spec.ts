@@ -114,6 +114,26 @@ describe('source snapshots', () => {
         expect(muya.getMarkdown(true)).toBe(source);
     });
 
+    it('retains the marker line and other source wraps when GitHub alerts are toggled', () => {
+        const source = '> [!NOTE]\n> 본문\n> 다음 줄\n\n원문\n유지';
+        const muya = boot(source);
+        for (const githubAlerts of [true, false, true]) {
+            muya.setOptions({ githubAlerts }, true);
+            expect(muya.getState()[0].name).toBe(githubAlerts ? 'github-alert' : 'block-quote');
+            expect(muya.getMarkdown(true)).toBe(source);
+        }
+    });
+
+    it('preserves a pending final paragraph across extension changes', () => {
+        const muya = boot('문단');
+        const block = caret(muya, 2);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        muya.flush();
+        muya.setOptions({ footnote: true }, true);
+        expect(muya.getState()).toEqual([{ name: 'paragraph', text: '문단' }, { name: 'paragraph', text: '' }]);
+        expect(muya.getMarkdown(true)).toBe('문단');
+    });
+
     it('tracks source handoff, equivalent source edits and external reload', () => {
         const muya = boot('other');
         muya.replaceContent('A\nB');

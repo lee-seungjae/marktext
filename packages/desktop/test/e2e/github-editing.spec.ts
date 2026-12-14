@@ -3,7 +3,7 @@ import type { KeyboardInputEvent } from 'electron'
 import type { ElectronApplication, Page } from 'playwright'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { launchElectron, launchWithMarkdown, placeCaretInEditor, setSourceMarkdown, waitForEditor } from './helpers'
+import { launchElectron, launchWithMarkdown, placeCaretInEditor, sendIpcToRenderer, setSourceMarkdown, waitForEditor } from './helpers'
 
 async function saveWithShortcut(app: ElectronApplication, page: Page) {
   const win = await app.browserWindow(page)
@@ -118,6 +118,76 @@ test('edits a hard break with the keyboard without exposing Markdown spaces', as
     await check('Hell\nWorld', 'Hell  \nWorld')
     await setSourceMarkdown(page, app, 'Hell \nWorld')
     await check('Hell World', 'Hell \nWorld')
+  } finally {
+    await app.close()
+  }
+})
+
+test('repeated Enter saves one paragraph separator and reopens without extra blanks', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('A', { windowLayout: { showTabBar: true } })
+  try {
+    const paragraphs = page.locator('.mu-paragraph-content')
+    const active = page.locator('.tabs-container > li.active')
+    await placeCaretInEditor(page)
+    const lines = ['A']
+    for (const [count, next] of [[1, 'B'], [2, 'C'], [10, 'D']] as const) {
+      for (let i = 0; i < count; i++) await page.keyboard.press('Enter')
+      await expect(paragraphs).toHaveText([...lines, ''])
+      await expect(active).not.toHaveClass(/unsaved/)
+      await saveWithShortcut(app, page)
+      await page.keyboard.type(next)
+      lines.push(next)
+      await expect(paragraphs).toHaveText(lines)
+      await saveWithShortcut(app, page)
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toBe(lines.join('\n\n'))
+      await expect(active).not.toHaveClass(/unsaved/)
+    }
+    await placeCaretInEditor(page)
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Enter')
+    await expect(paragraphs).toHaveText(['', ...lines])
+    await page.locator('.mu-paragraph').first().click()
+    await page.keyboard.press('Backspace')
+    await expect(paragraphs).toHaveText(lines)
+    await expect(active).not.toHaveClass(/unsaved/)
+  } finally {
+    await app.close()
+  }
+  const reopened = await launchElectron([filePath])
+  try {
+    await waitForEditor(reopened.page)
+    await expect(reopened.page.locator('.mu-paragraph-content')).toHaveText(['A', 'B', 'C', 'D'])
+  } finally {
+    await reopened.app.close()
+  }
+})
+
+test('a temporary paragraph between blocks stays clean and undoable across tabs', async() => {
+  const source = 'First\nline\n\n\nSecond\nline\n'
+  const { app, page, filePath } = await launchWithMarkdown(source, { windowLayout: { showTabBar: true } })
+  try {
+    const paragraphs = page.locator('.mu-paragraph-content')
+    const active = page.locator('.tabs-container > li.active')
+    await placeCaretInEditor(page)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await expect(paragraphs).toHaveText(['First line', '', 'Second line'])
+    await expect(active).not.toHaveClass(/unsaved/)
+    await saveWithShortcut(app, page)
+    await sendIpcToRenderer(app, 'mt::new-untitled-tab', true, 'Other')
+    await expect(paragraphs).toHaveText(['Other'])
+    expect(readFileSync(filePath, 'utf8')).toBe(source)
+    await page.locator('.tabs-container > li').first().click()
+    await expect(paragraphs).toHaveText(['First line', '', 'Second line'])
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'undo')
+    await expect(paragraphs).toHaveText(['First line', 'Second line'])
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'redo')
+    await expect(paragraphs).toHaveText(['First line', '', 'Second line'])
+    await expect(active).not.toHaveClass(/unsaved/)
+    await paragraphs.nth(1).click()
+    await page.keyboard.type('Middle')
+    await saveWithShortcut(app, page)
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toBe('First\nline\n\nMiddle\n\nSecond\nline\n')
   } finally {
     await app.close()
   }

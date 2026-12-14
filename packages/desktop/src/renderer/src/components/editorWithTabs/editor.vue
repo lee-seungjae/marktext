@@ -286,7 +286,7 @@ let switchLanguageCommand: SpellcheckerLanguageCommand | null = null
 let scrollHandler: ((e: Event) => void) | null = null
 
 // Keep engine undo history per tab; the store uses a separate save-tracking history shape.
-const engineHistoryByTab = new Map<string, ISerializedHistory>()
+const engineHistoryByTab = new Map<string, ISerializedHistory & { emptyParagraphs?: number[] }>()
 
 const headingFoldsByTab = new Map<string, { markdown: string; folds: IHeadingFoldState[] }>()
 
@@ -1599,7 +1599,8 @@ const handleFileChange = (payload: unknown) => {
       }
     } else {
       // setContent clears history; restore this tab’s engine history after replacing its document.
-      editor.value.setContent(newMarkdown)
+      const savedEngineHistory = id ? engineHistoryByTab.get(id) : undefined
+      editor.value.setContent(newMarkdown, false, savedEngineHistory?.emptyParagraphs)
       // Tab switch swaps content without firing `json-change`, so re-seed the
       // TOC (otherwise returning to an open tab keeps the other tab's TOC).
       editorStore.UPDATE_TOC(editor.value.getTOC())
@@ -1612,7 +1613,6 @@ const handleFileChange = (payload: unknown) => {
         // history after.
         editor.value.setCursorByOffset(muyaIndexCursor)
       }
-      const savedEngineHistory = id ? engineHistoryByTab.get(id) : undefined
       if (savedEngineHistory) {
         editor.value.setHistory(savedEngineHistory)
       }
@@ -1957,8 +1957,12 @@ onMounted(() => {
     renderedDocumentId = id
     renderedMarkdown = markdown
     // Persist engine undo history separately from content-based save tracking.
-    const engineHistory = editor.value.getHistory()
-    engineHistoryByTab.set(id, engineHistory)
+    const blocks = editor.value.getState()
+    // Undo operations address the live tree, including typing positions omitted from Markdown.
+    const emptyParagraphs = blocks.length > 1
+      ? blocks.flatMap((block, index) => block.name === 'paragraph' && !block.text ? [index] : [])
+      : []
+    engineHistoryByTab.set(id, { ...editor.value.getHistory(), emptyParagraphs })
     editorStore.LISTEN_FOR_CONTENT_CHANGE({
       id,
       markdown,
@@ -1968,7 +1972,7 @@ onMounted(() => {
       // keeps working (the engine history shape is incompatible).
       history: makeSyntheticHistory(id, markdown),
       toc: editor.value.getTOC(),
-      blocks: editor.value.getState()
+      blocks
     })
   })
 

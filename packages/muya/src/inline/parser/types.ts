@@ -15,6 +15,8 @@ export interface IInlineFeatures {
 
 export interface IInlineParseOptions {
     profile?: InlineProfile;
+    // A paragraph in the editing model already has its hard-break markers removed.
+    logicalParagraphBreaks?: boolean;
     labels?: Labels;
     options?: Partial<IInlineFeatures>;
 }

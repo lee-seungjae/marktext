@@ -6,11 +6,11 @@ import { createTextSelectionState } from '../../selection/state';
 
 const editors: Muya[] = [];
 
-function boot(markdown: string) {
+function boot(markdown: string, softNewlineAsSpace = false) {
     window.MUYA_VERSION = 'test';
     const host = document.createElement('div');
     document.body.append(host);
-    const muya = new Muya(host, { markdown, githubParagraphBreaks: true });
+    const muya = new Muya(host, { markdown, softNewlineAsSpace, githubParagraphBreaks: true });
     muya.init();
     editors.push(muya);
     return muya;
@@ -69,6 +69,10 @@ describe('editing GitHub documents', () => {
         block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey, bubbles: true, cancelable: true }));
         muya.flush();
         const saved = shiftKey ? 'A  \nB\n' : 'A\n\nB\n';
+        if (shiftKey) {
+            expect(block.text).toBe('A\nB');
+            expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(2);
+        }
         expect(muya.getMarkdown()).toBe(saved);
         expect(muya.getMarkdown(true)).toBe(saved.slice(0, -1));
         muya.undo();
@@ -160,13 +164,82 @@ it('keeps front matter, math, table, thematic break and heading structure', () =
     expect(boot(muya.getMarkdown()).getState()).toEqual(muya.getState());
 });
 
-it('does not save an accidental soft break after removing a marker', () => {
-    const muya = boot('one  \ntwo\n\nunchanged\ntext');
-    const block = caret(muya, 3);
-    muya.transact(() => {
-        block.text = 'one \ntwo';
+describe('logical paragraph breaks', () => {
+    it.each(['  ', '    ', '\\'])('never exposes %j as editable syntax', (marker) => {
+        const source = `one${marker}\ntwo\n\nunchanged\ntext`;
+        const muya = boot(source, true);
+        const block = caret(muya, 3);
+        expect(block.text).toBe('one\ntwo');
+        expect(block.domNode!.textContent).toBe('one\ntwo');
+        expect(block.domNode!.querySelector('.mu-hard-line-break')).not.toBeNull();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.transact(() => {
+            block.text = block.text.slice(0, 2) + block.text.slice(3);
+        });
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('on  \ntwo\n\nunchanged\ntext');
+        expect(boot(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe('on  \ntwo\n\nunchanged\ntext');
     });
-    muya.flush();
-    expect(muya.getMarkdown(true)).toBe('one two\n\nunchanged\ntext');
-    expect(block.text).toBe('one \ntwo');
+
+    it('copies selected breaks in context without changing code or adjacent text', () => {
+        const muya = boot('xA  \nB `C\nD` y');
+        const block = caret(muya, 0);
+        const point = (offset: number) => ({ block, path: block.path, offset });
+        const copy = (start: number, end: number) => {
+            muya.setSelection(createTextSelectionState(point(start), point(end)));
+            return muya.editor.clipboard.getClipboardData();
+        };
+        expect(copy(1, 4).text).toBe('A  \nB');
+        expect(copy(4, 1).html).toContain('<br');
+        expect(copy(2, 3).text).toBe('  \n');
+        expect(copy(6, 9).text).toBe('C\nD');
+    });
+
+    it.each([
+        ['> A\\\n> B', '> A  \n> B'],
+        ['- A\\\n  B', '- A  \n  B'],
+        ['*A  \nB*', '*A  \nB*'],
+    ])('serializes breaks inside %j', (source, expected) => {
+        const muya = boot(source);
+        expect(caret(muya, 0).text).toBe(expected.startsWith('*') ? '*A\nB*' : 'A\nB');
+        expect(muya.getMarkdown()).toBe(`${expected}\n`);
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('copies a selection across paragraphs with both break spellings', () => {
+        const muya = boot('xxA\\\nB\n\nC  \nDyy');
+        const first = caret(muya, 2);
+        const last = muya.editor.scrollPage!.lastContentInDescendant()!;
+        muya.setSelection(createTextSelectionState(
+            { block: first, path: first.path, offset: 2 },
+            { block: last, path: last.path, offset: 3 },
+        ));
+        const { text, html } = muya.editor.clipboard.getClipboardData();
+        expect(text).toBe('A  \nB\n\nC  \nD\n');
+        expect(html.match(/<br/g)).toHaveLength(2);
+    });
+
+    it('keeps the literal backslash when a repeated Shift+Enter splits the paragraph', () => {
+        const muya = boot('A\\B');
+        const block = caret(muya, 2);
+        for (let i = 0; i < 2; i++) {
+            block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
+            muya.flush();
+        }
+        expect(muya.getMarkdown(true)).toBe('A\\\n\nB');
+    });
+
+    it('retains literal backslashes before a newly inserted break', () => {
+        const muya = boot('A\\B');
+        const block = caret(muya, 2);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
+        muya.flush();
+        expect(block.text).toBe('A\\\nB');
+        expect(muya.getMarkdown(true)).toBe('A\\  \nB');
+        expect(boot(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+    });
 });

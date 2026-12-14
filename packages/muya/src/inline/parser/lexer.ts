@@ -296,14 +296,21 @@ function resolveInlineContents(context: ILexContext, rules: InlineRules, labels:
     }
 }
 
+const paragraphModelRules = {
+    ...inlineRules,
+    // A literal backslash before a logical newline is part of the text.
+    hard_line_break: /^([ \t]*)(\n)(?!\n)( *)/,
+};
+
 export function parseInline(src: string, {
     profile = 'paragraph',
+    logicalParagraphBreaks = false,
     labels = new Map(),
     options,
 }: IInlineParseOptions = {}) {
     const tokens = parseInlineFrame(src, {
         profile: BLOCK_PROFILES[profile],
-        inlineRules,
+        inlineRules: logicalParagraphBreaks && profile === 'paragraph' ? paragraphModelRules : inlineRules,
         pos: 0,
         top: true,
         labels,

@@ -1625,15 +1625,15 @@ class Format extends Content {
         needRemovedBlock!.remove();
     }
 
-    protected shiftEnterHandler(event: Event, lineBreak = '\n'): void {
+    protected shiftEnterHandler(event: Event): void {
         event.preventDefault();
         event.stopPropagation();
 
         const { text: oldText } = this;
         const { start, end } = this.getCursor()!;
         this.text
-            = `${oldText.substring(0, start.offset)}${lineBreak}${oldText.substring(end.offset)}`;
-        const offset = start.offset + lineBreak.length;
+            = `${oldText.substring(0, start.offset)}\n${oldText.substring(end.offset)}`;
+        const offset = start.offset + 1;
         this.setCursor(offset, offset, true);
     }
 
@@ -1649,7 +1649,10 @@ class Format extends Content {
             return false;
 
         this.muya.editor.history.markInputBoundary('insertParagraph', '\n');
-        const before = stripHardBreakMarker(head.substring(0, lineStart));
+        const previous = head.substring(0, lineStart);
+        const before = this.blockName === 'paragraph.content' && this.muya.options.githubParagraphBreaks
+            ? previous
+            : stripHardBreakMarker(previous);
         const after = text.substring(end.offset).replace(/^[ \t]*\n/, '');
         this.text = before + after;
         this.setCursor(before.length, before.length, true);

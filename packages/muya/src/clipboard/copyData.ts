@@ -7,6 +7,7 @@ import type { TState } from '../state/types';
 import type { Nullable } from '../types';
 import type Clipboard from './index';
 import { SelectionDirection } from '../selection/types';
+import { serializeParagraphBreaks } from '../state/paragraphBreaks';
 import StateToMarkdown from '../state/stateToMarkdown';
 import { githubAlertBlockType } from '../utils/githubAlerts';
 import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
@@ -39,7 +40,7 @@ function firstAlertBodyContent(container: Parent) {
 
 // Same list separators as a save, so a paste reads back the same lists.
 function clipboardMarkdown(clipboard: Clipboard, states: TState[]) {
-    return new StateToMarkdown({ fancyLists: clipboard.muya.options.fancyLists }).generate(states);
+    return new StateToMarkdown({ ...clipboard.muya.options, listIndentation: undefined }).generate(states);
 }
 
 function buildHtmlOptions(options: Muya['options']) {
@@ -369,7 +370,9 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
         const begin = Math.min(anchor.offset, focus.offset);
         const end = Math.max(anchor.offset, focus.offset);
 
-        const text = anchorBlock.text.substring(begin, end);
+        const text = clipboard.muya.options.githubParagraphBreaks && anchorBlock.blockName === 'paragraph.content'
+            ? serializeParagraphBreaks(anchorBlock.text, clipboard.muya.options, begin, end)
+            : anchorBlock.text.substring(begin, end);
 
         return { html: getClipBoardHtml(text, options), text };
     }

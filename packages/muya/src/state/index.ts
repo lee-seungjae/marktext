@@ -146,10 +146,7 @@ class JSONState {
 
     // Serialize supplied state without changing the live document.
     getMarkdownFromState(state: TState[]): string {
-        const mdGenerator = new StateToMarkdown({
-            listIndentation: this._muya.options.listIndentation,
-            fancyLists: this._muya.options.fancyLists,
-        });
+        const mdGenerator = new StateToMarkdown(this._muya.options);
 
         return mdGenerator.generate(state);
     }

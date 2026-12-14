@@ -43,7 +43,13 @@ class InlineEngine {
         const { text } = block;
         const { labels } = this;
 
-        return tokenizer(text, { profile: profileForBlock(block.blockName), labels, options, highlights });
+        return tokenizer(text, {
+            profile: profileForBlock(block.blockName),
+            logicalParagraphBreaks: options.githubParagraphBreaks,
+            labels,
+            options,
+            highlights,
+        });
     }
 
     /** Invalidates pending and completed loads before repainting all image occurrences. */

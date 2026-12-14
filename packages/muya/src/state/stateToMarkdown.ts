@@ -1,3 +1,4 @@
+import type { IInlineFeatures } from '../inline/parser/types';
 import type { TBlockSeparation } from './blockBoundary';
 import type {
     IAtxHeadingState,
@@ -27,6 +28,7 @@ import { continuesList, formatListMarker, minSpacesAfterMarker, parseListMarker 
 import logger from '../utils/logger';
 import stringWidth from '../utils/stringWidth';
 import { BlockBoundaryResolver } from './blockBoundary';
+import { serializeParagraphBreaks } from './paragraphBreaks';
 import { isAnyListState, isAtxHeadingState, isSetextHeadingState } from './types';
 
 const debug = logger('export markdown: ');
@@ -58,7 +60,8 @@ function escapeText(str: string) {
     return str.replace(/(?<!\\)\|/g, '\\|');
 }
 
-export interface IExportMarkdownOptions {
+export interface IExportMarkdownOptions extends Partial<IInlineFeatures> {
+    githubParagraphBreaks?: boolean;
     listIndentation?: number | string;
     fancyLists?: boolean;
 }
@@ -74,14 +77,8 @@ export default class ExportMarkdown {
     private _listIndentationCount: number;
     private _fancyLists: boolean;
 
-    constructor(
-        {
-            listIndentation,
-            fancyLists = false,
-        }: IExportMarkdownOptions = {
-            listIndentation: 1,
-        },
-    ) {
+    constructor(private _options: IExportMarkdownOptions = { listIndentation: 1 }) {
+        const { listIndentation, fancyLists = false } = _options;
         this._listType = []; // 'ul' or 'ol'
         // helper to translate the first tight item in a nested list
         this._isLooseParentList = true;
@@ -404,7 +401,9 @@ export default class ExportMarkdown {
         state: IParagraphState | IThematicBreakState,
         indent: string,
     ) {
-        const { text } = state;
+        const text = this._options.githubParagraphBreaks && state.name === 'paragraph'
+            ? serializeParagraphBreaks(state.text, this._options)
+            : state.text;
         const lines = text.split('\n');
 
         return `${lines.map(line => `${indent}${line}`).join('\n')}\n`;

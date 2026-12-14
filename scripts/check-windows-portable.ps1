@@ -34,11 +34,11 @@ function Assert-TestFocus {
 }
 function Send-TestKey([Windows.Forms.Keys]$Key, [Windows.Forms.Keys]$Modifier = 'None') {
     Assert-TestFocus
-    if ($Modifier) { [TestEditor]::keybd_event([byte]$Modifier, 0, 0, [UIntPtr]::Zero) }
+    if ([int]$Modifier -ne 0) { [TestEditor]::keybd_event([byte]$Modifier, 0, 0, [UIntPtr]::Zero) }
     [TestEditor]::keybd_event([byte]$Key, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 50
     [TestEditor]::keybd_event([byte]$Key, 0, 2, [UIntPtr]::Zero)
-    if ($Modifier) { [TestEditor]::keybd_event([byte]$Modifier, 0, 2, [UIntPtr]::Zero) }
+    if ([int]$Modifier -ne 0) { [TestEditor]::keybd_event([byte]$Modifier, 0, 2, [UIntPtr]::Zero) }
     Start-Sleep -Milliseconds 350
 }
 function Read-TestDocument {
@@ -65,12 +65,12 @@ try {
     [TestEditor]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 400
     Send-TestKey End ControlKey
-    Send-TestKey 'x'
+    Send-TestKey X
     Send-TestKey S ControlKey
     Start-Sleep -Seconds 1
     Write-Host "Document after typing x: $(ConvertTo-Json -InputObject (Read-TestDocument) -Compress)"
     Send-TestKey Enter ShiftKey
-    Send-TestKey 'y'
+    Send-TestKey Y
     Send-TestKey S ControlKey
     $expected = "Hello Worldx  `r`ny"
     for ($i = 0; $i -lt 20 -and (Read-TestDocument) -cne $expected; $i++) { Start-Sleep -Milliseconds 250 }

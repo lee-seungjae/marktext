@@ -1,0 +1,169 @@
+name: Build and check GitHub Editing v0.24.0-github.3
+
+on:
+  push:
+    branches: ['release/desktop-v0.24.0-github.3']
+    paths:
+      - '.github/workflows/desktop-release.yml'
+      - 'scripts/check-desktop-width.cjs'
+      - 'scripts/check-windows-portable.ps1'
+
+env:
+  SOURCE: 22ca9af4d7b4887d8f3ea2bcd5bc5806f1674d96
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: github.repository == 'lee-seungjae/marktext'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Use the pinned source commit with the test harness outside the package
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show HEAD:scripts/check-windows-portable.ps1 > "$RUNNER_TEMP/check-windows-portable.ps1"
+          git show HEAD:scripts/check-desktop-width.cjs > "$RUNNER_TEMP/check-desktop-width.cjs"
+          git switch --detach "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+      - run: git config --global core.longpaths true
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+      - name: Prepare Electron and native modules
+        run: pnpm tsx scripts/postinstall.ts
+        env:
+          npm_config_user_agent: pnpm
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Package Windows x64
+        run: pnpm run build:win:x64
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Include the original MIT license with the executable
+        shell: python
+        run: |
+          import subprocess
+          from pathlib import Path
+          from zipfile import ZipFile, ZipInfo
+          zip_path = Path('dist/marktext-win-x64-0.24.0.zip')
+          assert zip_path.is_file()
+          with ZipFile(zip_path, 'a') as archive:
+              assert 'LICENSE.MarkText.txt' not in archive.namelist()
+              entry = ZipInfo('LICENSE.MarkText.txt', archive.getinfo('marktext.exe').date_time)
+              entry.external_attr = 0o100644 << 16
+              archive.writestr(entry, subprocess.check_output(['git', 'show', 'HEAD:LICENSE']))
+          zip_path.rename('MarkText-GitHub-win-x64.zip')
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: portable
+          path: MarkText-GitHub-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Exercise the distributed Windows executable with key events and the clipboard
+        run: |
+          (Get-FileHash MarkText-GitHub-win-x64.zip -Algorithm SHA256).Hash
+          Expand-Archive MarkText-GitHub-win-x64.zip -DestinationPath portable
+          $env:APP_EXE = (Resolve-Path portable/marktext.exe).Path
+          Push-Location packages/desktop
+          Get-Content "$env:RUNNER_TEMP/check-desktop-width.cjs" -Raw -Encoding UTF8 | node
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          Start-Sleep -Seconds 2
+          pwsh -NoProfile -STA -File "$env:RUNNER_TEMP/check-windows-portable.ps1" -Exe portable/marktext.exe
+
+  mac:
+    if: github.repository == 'lee-seungjae/marktext'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            arch: x64
+            cpu: x86_64
+          - os: macos-26
+            arch: arm64
+            cpu: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      CPU: ${{ matrix.cpu }}
+      DMG: MarkText-GitHub-mac-${{ matrix.arch }}.dmg
+      CXXFLAGS: -std=gnu++20 -stdlib=libc++
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Use the pinned source commit with the test harness outside the package
+        shell: bash
+        run: |
+          set -euo pipefail
+          git show HEAD:scripts/check-windows-portable.ps1 > "$RUNNER_TEMP/check-windows-portable.ps1"
+          git show HEAD:scripts/check-desktop-width.cjs > "$RUNNER_TEMP/check-desktop-width.cjs"
+          git switch --detach "$SOURCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+      - name: Verify release source and native processor
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(uname -m)" = "$CPU"
+          sw_vers
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+      - name: Prepare Electron and native modules
+        env:
+          npm_config_user_agent: pnpm
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm tsx scripts/postinstall.ts
+      - name: Package the app with the original MIT license and ad hoc signature
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cp LICENSE packages/desktop/static/LICENSE.MarkText.txt
+          pnpm run "build:mac:$ARCH" --config.mac.identity=- --config.mac.entitlements=build/mac/entitlements.mac.plist
+          mv "dist/marktext-mac-$ARCH-0.24.0.dmg" "$DMG"
+          shasum -a 256 "$DMG" | tee "$DMG.sha256"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: |
+            MarkText-GitHub-mac-*.dmg
+            MarkText-GitHub-mac-*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Verify the disk image, copy the app and check its signature
+        run: |
+          set -euo pipefail
+          hdiutil verify "$DMG"
+          volume="$RUNNER_TEMP/marktext-mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$DMG"
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$RUNNER_TEMP/MarkText.app"
+          ditto "$volume/MarkText.app" "$app"
+          cmp LICENSE "$app/Contents/Resources/static/LICENSE.MarkText.txt"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = '0.24.0'
+          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          file "$exe"
+          test "$(lipo -archs "$exe")" = "$CPU"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app"
+          echo "APP_EXE=$exe" >> "$GITHUB_ENV"
+      - name: Open a Korean path, edit and save from the packaged app
+        working-directory: packages/desktop
+        run: |
+          node < "$RUNNER_TEMP/check-desktop-width.cjs"

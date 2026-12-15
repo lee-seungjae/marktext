@@ -16,6 +16,15 @@ afterEach(() =>
 )
 
 describe('tolerant preference persistence', () => {
+  it('uses 1035px only when no editor width has been saved', () => {
+    const directory = profile()
+    expect(new PreferenceFile(directory).get().editorLineWidth).toBe('1035px')
+    for (const editorLineWidth of ['1040px', '80ch', '70%', '']) {
+      writeFileSync(join(directory, 'preferences.json'), JSON.stringify({ editorLineWidth }))
+      expect(new PreferenceFile(directory).get().editorLineWidth).toBe(editorLineWidth)
+    }
+  })
+
   it('enables GitHub extensions only where the profile has no saved preference', () => {
     const directory = profile()
     expect(new PreferenceFile(directory).get()).toMatchObject({

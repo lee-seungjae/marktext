@@ -440,11 +440,11 @@ export class Editor {
                 this._inputSelection = this.selection.getSelectionState();
                 this._isComposing = true;
                 const range = this.selection.getTextSelection();
-                if (this._inputSelection && range && !range.isSelectionInSameBlock
+                if (this._inputSelection && range && document.getSelection()?.isCollapsed === false
                     && range.anchor.block.blockName === 'paragraph.content'
                     && range.focus.block.blockName === 'paragraph.content' && this._muya.canMutate) {
-                    // Keep Chromium's provisional text in one leaf. The original
-                    // range stays in the model until commit or cancellation.
+                    // Chromium deletes selected text even on IME cancellation within
+                    // a single paragraph. Defer replacement until commit.
                     this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision };
                     document.getSelection()?.collapseToStart();
                 }

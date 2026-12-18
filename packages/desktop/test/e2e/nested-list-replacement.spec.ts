@@ -5,7 +5,7 @@ import { clickMenuById, launchWithMarkdown } from './helpers'
 const source = '- A\n- B\n  - 다섯\n  - 여섯\n- D\n'
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 
-for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'cancel'] as const) {
+for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'cancel', 'compose-single', 'cancel-single'] as const) {
   test('nested list ' + mode, async() => {
     const { app, page, filePath } = await launchWithMarkdown(source)
     try {
@@ -24,7 +24,7 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'ca
         if (mode === 'join') {
           selection.collapse(text(0), 1)
         } else {
-          const last = mode === 'refill' ? 2 : 3
+          const last = mode === 'refill' || mode.endsWith('-single') ? 2 : 3
           selection.setBaseAndExtent(text(2), 0, text(last), 2)
         }
         document.dispatchEvent(new Event('selectionchange'))
@@ -38,15 +38,15 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'ca
       } else if (mode === 'replace') {
         await press('x')
         expected = source.replace('다섯\n  - 여섯', 'x')
-      } else if (mode === 'compose' || mode === 'cancel') {
+      } else if (mode.startsWith('compose') || mode.startsWith('cancel')) {
         const session = await page.context().newCDPSession(page)
         const compose = (text: string) => session.send('Input.imeSetComposition', {
           text, selectionStart: text.length, selectionEnd: text.length
         })
         for (const text of ['ㅎ', '하', '한']) await compose(text)
-        if (mode === 'compose') {
+        if (mode.startsWith('compose')) {
           await session.send('Input.insertText', { text: '한' })
-          expected = source.replace('다섯\n  - 여섯', '한')
+          expected = source.replace(mode === 'compose-single' ? '다섯' : '다섯\n  - 여섯', '한')
         } else {
           await compose('')
         }

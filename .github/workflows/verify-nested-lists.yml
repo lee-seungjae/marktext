@@ -1,0 +1,159 @@
+name: Verify nested list editing
+on:
+  push:
+    branches: [verify/nested-lists]
+concurrency:
+  group: verify-nested-lists
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: github.repository == 'lee-seungjae/marktext'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - run: git config --global core.longpaths true
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+      - name: Prepare Electron and native modules
+        run: pnpm tsx scripts/postinstall.ts
+        env:
+          npm_config_user_agent: pnpm
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Package Windows x64
+        run: pnpm run build:win:x64
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Include the original MIT license with the executable
+        shell: python
+        run: |
+          import subprocess
+          from pathlib import Path
+          from zipfile import ZipFile, ZipInfo
+          zip_path = Path('dist/marktext-win-x64-0.24.0.zip')
+          assert zip_path.is_file()
+          with ZipFile(zip_path, 'a') as archive:
+              assert 'LICENSE.MarkText.txt' not in archive.namelist()
+              entry = ZipInfo('LICENSE.MarkText.txt', archive.getinfo('marktext.exe').date_time)
+              entry.external_attr = 0o100644 << 16
+              archive.writestr(entry, subprocess.check_output(['git', 'show', 'HEAD:LICENSE']))
+          zip_path.rename('MarkText-GitHub-win-x64.zip')
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: portable
+          path: MarkText-GitHub-win-x64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Verify list editing in Electron
+        working-directory: packages/desktop
+        run: pnpm exec playwright test test/e2e/nested-list-replacement.spec.ts --workers 1
+
+  mac:
+    if: github.repository == 'lee-seungjae/marktext'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            arch: x64
+            cpu: x86_64
+          - os: macos-26
+            arch: arm64
+            cpu: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      ARCH: ${{ matrix.arch }}
+      CPU: ${{ matrix.cpu }}
+      DMG: MarkText-GitHub-mac-${{ matrix.arch }}.dmg
+      CXXFLAGS: -std=gnu++20 -stdlib=libc++
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify native processor
+        run: |
+          test "$(uname -m)" = "$CPU"
+          sw_vers
+      - uses: actions/setup-python@v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+      - name: Prepare Electron and native modules
+        env:
+          npm_config_user_agent: pnpm
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm tsx scripts/postinstall.ts
+      - name: Package the app with the original MIT license and ad hoc signature
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cp LICENSE packages/desktop/static/LICENSE.MarkText.txt
+          pnpm run "build:mac:$ARCH" --config.mac.identity=- --config.mac.entitlements=build/mac/entitlements.mac.plist
+          mv "dist/marktext-mac-$ARCH-0.24.0.dmg" "$DMG"
+          shasum -a 256 "$DMG" | tee "$DMG.sha256"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dmg-${{ matrix.arch }}
+          path: |
+            MarkText-GitHub-mac-*.dmg
+            MarkText-GitHub-mac-*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Verify the disk image, copy the app and check its signature
+        run: |
+          set -euo pipefail
+          hdiutil verify "$DMG"
+          volume="$RUNNER_TEMP/marktext-mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$DMG"
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$RUNNER_TEMP/MarkText.app"
+          ditto "$volume/MarkText.app" "$app"
+          cmp LICENSE "$app/Contents/Resources/static/LICENSE.MarkText.txt"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = '0.24.0'
+          exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          file "$exe"
+          test "$(lipo -archs "$exe")" = "$CPU"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app"
+          echo "APP_EXE=$exe" >> "$GITHUB_ENV"
+      - name: Verify list editing in Electron
+        working-directory: packages/desktop
+        run: pnpm exec playwright test test/e2e/nested-list-replacement.spec.ts --workers 1
+
+  tests:
+    if: github.repository == 'lee-seungjae/marktext'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [desktop, muya]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Desktop unit tests
+        if: matrix.suite == 'desktop'
+        run: pnpm test
+      - name: CommonMark and GFM tests
+        if: matrix.suite == 'muya'
+        run: pnpm -C packages/muya test:spec
+      - name: Muya unit tests
+        if: matrix.suite == 'muya'
+        run: pnpm -C packages/muya test

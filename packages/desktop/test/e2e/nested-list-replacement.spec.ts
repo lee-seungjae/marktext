@@ -45,8 +45,8 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy'] as const) {
       } else {
         if (mode === 'copy') {
           await press(mod + '+c')
-          await expect.poll(() => app.evaluate(({ clipboard }) =>
-            clipboard.readText().replaceAll('\r', '')
+          await expect.poll(() => app.evaluate(async({ clipboard }) =>
+            (await clipboard.readText()).replaceAll('\r', '')
           )).toBe('- 다섯\n- 여섯\n')
         } else {
           await app.evaluate(({ clipboard }) => clipboard.writeText('- a\n\n- b\n'))

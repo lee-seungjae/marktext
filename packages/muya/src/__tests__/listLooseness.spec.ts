@@ -533,11 +533,15 @@ describe('compact lists in GitHub documents', () => {
         expect(new MarkdownToState(muya.options).generate(muya.getMarkdown(true))).toEqual(muya.getState());
     });
 
-    it('keeps two lists separate when Tab leaves only spaces between them', () => {
-        const muya = open('- 앞\n\n중간\n\n- 뒤\n');
-        parentAt(muya, [1]).firstContentInDescendant()!.text = '    ';
+    it.each([1, 2, 4])('keeps two lists separate across %i whitespace-only paragraphs', (count) => {
+        const muya = open(`- 앞\n\n${'중간\n\n'.repeat(count)}- 뒤\n`);
+        for (let index = 1; index <= count; index++)
+            parentAt(muya, [index]).firstContentInDescendant()!.text = '    ';
         muya.flush();
-        expect(muya.getMarkdown(true)).toBe('- 앞\n\n&nbsp;\n\n- 뒤\n');
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe(`- 앞\n\n${'&nbsp;\n\n'.repeat(count)}- 뒤\n`);
+        const reopened = new MarkdownToState(muya.options).generate(saved);
+        expect(reopened.map(block => block.name)).toEqual(['bullet-list', ...Array.from({ length: count }, () => 'paragraph'), 'bullet-list']);
     });
 
     it('keeps an empty paragraph between two paragraphs of a list item', () => {

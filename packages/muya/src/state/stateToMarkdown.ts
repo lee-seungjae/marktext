@@ -106,14 +106,11 @@ export default class ExportMarkdown {
         if (this._options.githubParagraphBreaks) {
             if (states.length === 1 && isEmptyParagraphState(states[0]))
                 return '';
-            // A whitespace-only separator between lists would disappear and
-            // merge the lists on reopen, even with several blank lines.
+            // Any run of whitespace-only paragraphs between blocks disappears
+            // on reparse, which can join two otherwise independent lists.
             states = states.map((block, index) => {
-                if (block.name === 'paragraph' && /^[ \t]+$/.test(block.text)
-                    && index > 0 && index + 1 < states.length
-                    && isAnyListState(states[index - 1]) && isAnyListState(states[index + 1])) {
+                if (index > 0 && index < states.length - 1 && block.name === 'paragraph' && /^[ \t]+$/.test(block.text))
                     return { name: 'paragraph', text: BLANK_PARAGRAPH };
-                }
                 return withBlankParagraph(block);
             });
         }

@@ -1,0 +1,79 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import { clickMenuById, launchWithMarkdown } from './helpers'
+
+const source = '- A\n- B\n  - 다섯\n  - 여섯\n- D\n'
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+
+for (const mode of ['join', 'replace', 'paste', 'refill', 'copy'] as const) {
+  test('nested list ' + mode, async() => {
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await expect(paragraphs).toHaveCount(5)
+      const join = mode === 'join'
+      await paragraphs.nth(join ? 0 : 2).click()
+      await paragraphs.evaluateAll((nodes, mode) => {
+        const selection = window.getSelection()
+        if (!selection) throw new Error('Missing editor selection')
+        const text = (index: number) => {
+          const leaf = document.createTreeWalker(nodes[index], NodeFilter.SHOW_TEXT).nextNode()
+          if (!leaf) throw new Error('Missing list text')
+          return leaf
+        }
+        if (mode === 'join') {
+          selection.collapse(text(0), 1)
+        } else {
+          const last = mode === 'refill' ? 2 : 3
+          selection.setBaseAndExtent(text(2), 0, text(last), 2)
+        }
+        document.dispatchEvent(new Event('selectionchange'))
+      }, mode)
+      const press = (key: string) => page.keyboard.press(key)
+      let expected = source
+      if (join) {
+        await press('Shift+ArrowRight')
+        await press('Delete')
+        expected = source.replace('A\n- B', 'AB')
+      } else if (mode === 'replace') {
+        await press('x')
+        expected = source.replace('다섯\n  - 여섯', 'x')
+      } else if (mode === 'refill') {
+        await press('Backspace')
+        await expect(page.locator('.mu-container ul').first()).not.toHaveClass(/mu-tight-list/)
+        await page.keyboard.insertText('다섯')
+      } else {
+        if (mode === 'copy') {
+          await press(mod + '+c')
+          await expect.poll(() => app.evaluate(({ clipboard }) =>
+            clipboard.readText().replaceAll('\r', '')
+          )).toBe('- 다섯\n- 여섯\n')
+        } else {
+          await app.evaluate(({ clipboard }) => clipboard.writeText('- a\n\n- b\n'))
+          expected = source.replace('다섯', 'a').replace('여섯', 'b')
+        }
+        await press(mod + '+v')
+      }
+      const rows = page.locator('.mu-container li')
+      const labels = (markdown: string) => markdown.trimEnd().split('\n').map(s => s.replace(/^ *- /, ''))
+      const check = async(markdown: string) => {
+        await expect(paragraphs).toHaveText(labels(markdown))
+        await expect(page.locator('.mu-container ul.mu-tight-list')).toHaveCount(2)
+        await expect(rows.locator(':scope > ul').first().locator(':scope > li')).toHaveCount(
+          markdown.split('\n  - ').length - 1
+        )
+        await clickMenuById(app, 'fileSaveMenuItem')
+        await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(markdown)
+      }
+      await check(expected)
+      if (expected !== source) {
+        await clickMenuById(app, 'undoMenuItem')
+        await check(source)
+        await clickMenuById(app, 'redoMenuItem')
+        await check(expected)
+      }
+    } finally {
+      await app.close()
+    }
+  })
+}

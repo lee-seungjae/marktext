@@ -687,11 +687,15 @@ export default class ExportMarkdown {
         if (!children.length)
             return `${indent}${itemMarker}\n`;
 
-        // Blank lines cannot represent an empty paragraph before another
-        // block. Leave the final typing position and bare markers alone.
-        const blocks = this._options.githubParagraphBreaks && children.length > 1
-            ? children.map((child, index) => index < children.length - 1 ? withBlankParagraph(child) : child)
-            : children;
+        // Enter out of a nested list leaves a final empty paragraph for the
+        // caret. Exporting it would loosen an ancestor when siblings follow.
+        // Preserve interior blanks and the marker of an otherwise empty item.
+        let blocks = children;
+        if (this._options.githubParagraphBreaks && children.length > 1) {
+            if (isEmptyParagraphState(children[children.length - 1]))
+                blocks = children.slice(0, -1);
+            blocks = blocks.map(withBlankParagraph);
+        }
         const content = this._convertStatesToMarkdown(blocks, newIndent, listIndent, isTightItem);
         // Joining an indented heading would widen the item's continuation column.
         if (startsWithIndentedHeading(children[0]))

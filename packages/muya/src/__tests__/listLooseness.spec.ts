@@ -486,6 +486,28 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(source);
     });
 
+    it.each([
+        '- 앞\n  - 넷\n- 뒤\n',
+        '1. 앞\n   1. 넷\n2. 뒤\n',
+        '- [ ] 앞\n  - [x] 넷\n- [ ] 뒤\n',
+    ])('keeps a trailing caret out of ancestor spacing until text is entered: %s', (raw) => {
+        const muya = open(raw);
+        const nested = parentAt(muya, [0, 'children', 0, 'children', 1]);
+        nested.firstContentInDescendant()!.setCursor(1, 1, true);
+        muya.insertParagraph('after');
+        muya.flush();
+        expectLoose(muya, false);
+        expect(muya.getMarkdown(true)).toBe(raw);
+        muya.editor.history.cutoff();
+        const paragraph = parentAt(muya, [0, 'children', 0, 'children', 1, 'children', 0, 'children', 1]);
+        paragraph.firstContentInDescendant()!.text = '추가';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toContain('추가');
+        expect(new MarkdownToState(muya.options).generate(muya.getMarkdown(true))).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(raw);
+    });
+
     it('keeps an empty paragraph between two paragraphs of a list item', () => {
         const muya = open('- a\n\n  b\n\n  c\n\n- d\n');
         parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!.text = '';

@@ -223,3 +223,51 @@ test('Tab keeps a new empty child tight before typing, including after save', as
     await app.close()
   }
 })
+
+test('Enter out of a fifth-level empty item keeps following branches tight', async() => {
+  const raw = [
+    '## 중간제목', '',
+    '- 리스트',
+    '- 리스트',
+    '  - 셋',
+    '  - 넷',
+    '- 다섯',
+    '  - 리스트',
+    '  - 리스트',
+    '    - 셋리스트',
+    '    - 리스트',
+    '      - 셋',
+    '      - 넷',
+    '  - 넷',
+    '  - 다섯',
+    '- 훌륭하다',
+    '  - &nbsp;', ''
+  ].join('\n')
+  const { app, page, filePath } = await launchWithMarkdown(raw)
+  try {
+    const tight = page.locator('.mu-container ul.mu-tight-list')
+    const check = async(count: number, expected: string) => {
+      await expect(page.locator('.mu-container ul')).toHaveCount(count)
+      await expect(tight).toHaveCount(count)
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+    }
+    await placeCaretAtContentStart(page, 10)
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    const nested = raw.replace('      - 넷\n', '      - 넷\n        - &nbsp;\n')
+    await check(7, nested)
+    await page.keyboard.press('Enter')
+    await check(6, raw)
+    await clickMenuById(app, 'undoMenuItem')
+    await check(7, nested)
+    await clickMenuById(app, 'redoMenuItem')
+    await check(6, raw)
+    await page.keyboard.press('Enter')
+    await page.keyboard.insertText('추가')
+    await check(6, raw.replace('      - 넷\n', '      - 넷\n      - 추가\n'))
+  } finally {
+    await app.close()
+  }
+})

@@ -76,7 +76,6 @@
       "orderedList": "Ordered List",
       "bulletList": "Bullet List",
       "taskList": "Task List",
-      "looseListItem": "Loose List Item",
       "horizontalRule": "Horizontal Rule",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Two Spaces"
         },
         "orderListDelimiter": "Ordered list delimiter",
-        "preferLooseListItem": "Prefer loose list items",
         "title": "Lists"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Ordered List",
       "bulletList": "Bullet List",
       "taskList": "Task List",
-      "looseListItem": "Loose List Item",
       "paragraph": "Paragraph",
       "horizontalLine": "Horizontal Line",
       "frontMatter": "Front Matter",

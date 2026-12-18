@@ -76,7 +76,6 @@
       "orderedList": "Нумерованный список",
       "bulletList": "Маркированный список",
       "taskList": "Список задач",
-      "looseListItem": "Свободный элемент списка",
       "horizontalRule": "Горизонтальная линия",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Два пробела"
         },
         "orderListDelimiter": "Разделитель нумерованного списка",
-        "preferLooseListItem": "Предпочитать свободные элементы списка",
         "title": "Списки"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Нумерованный список",
       "bulletList": "Маркированный список",
       "taskList": "Список задач",
-      "looseListItem": "Свободный элемент списка",
       "paragraph": "Абзац",
       "horizontalLine": "Горизонтальная линия",
       "frontMatter": "Front Matter",

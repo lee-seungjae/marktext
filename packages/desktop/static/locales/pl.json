@@ -76,7 +76,6 @@
       "orderedList": "Lista numerowana",
       "bulletList": "Lista punktowana",
       "taskList": "Lista zadań",
-      "looseListItem": "Luźny element listy",
       "horizontalRule": "Linia pozioma",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Dwie spacje"
         },
         "orderListDelimiter": "Separator listy numerowanej",
-        "preferLooseListItem": "Preferuj luźne elementy listy",
         "title": "Listy"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Lista numerowana",
       "bulletList": "Lista punktowana",
       "taskList": "Lista zadań",
-      "looseListItem": "Luźny element listy",
       "paragraph": "Akapit",
       "horizontalLine": "Linia pozioma",
       "frontMatter": "Front Matter",

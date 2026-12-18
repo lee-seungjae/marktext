@@ -76,7 +76,6 @@
       "orderedList": "Elenco ordinato",
       "bulletList": "Elenco puntato",
       "taskList": "Elenco attività",
-      "looseListItem": "Elemento sciolto in un elenco",
       "horizontalRule": "Linea orizzontale",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Due spazi"
         },
         "orderListDelimiter": "Delimitatore di elenchi ordinati",
-        "preferLooseListItem": "Preferenza per elenchi a elementi sciolti",
         "title": "Elenchi"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Elenco ordinato",
       "bulletList": "Elenco puntato",
       "taskList": "Elenco attività",
-      "looseListItem": "Elemento sciolto di un elenco",
       "paragraph": "Paragrafo",
       "horizontalLine": "Linea orizzontale",
       "frontMatter": "Front Matter",

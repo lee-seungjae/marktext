@@ -76,7 +76,6 @@
       "orderedList": "Nummerierte Liste",
       "bulletList": "Aufzählungsliste",
       "taskList": "Aufgabenliste",
-      "looseListItem": "Lockeres Listenelement",
       "horizontalRule": "Horizontale Linie",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Zwei Leerzeichen"
         },
         "orderListDelimiter": "Nummerierte Liste Trennzeichen",
-        "preferLooseListItem": "Lockere Listenelemente bevorzugen",
         "title": "Listen"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Nummerierte Liste",
       "bulletList": "Aufzählungsliste",
       "taskList": "Aufgabenliste",
-      "looseListItem": "Lockeres Listenelement",
       "paragraph": "Absatz",
       "horizontalLine": "Horizontale Linie",
       "frontMatter": "Front Matter",

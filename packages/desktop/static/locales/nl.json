@@ -76,7 +76,6 @@
       "orderedList": "Genummerde lijst",
       "bulletList": "Opsommingslijst",
       "taskList": "Takenlijst",
-      "looseListItem": "Los lijstitem",
       "horizontalRule": "Horizontale lijn",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Twee spaties"
         },
         "orderListDelimiter": "Scheidingsteken genummerde lijst",
-        "preferLooseListItem": "Losse lijstitems prefereren",
         "title": "Lijsten"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Genummerde lijst",
       "bulletList": "Opsommingslijst",
       "taskList": "Takenlijst",
-      "looseListItem": "Los lijstitem",
       "paragraph": "Alinea",
       "horizontalLine": "Horizontale lijn",
       "frontMatter": "Front Matter",

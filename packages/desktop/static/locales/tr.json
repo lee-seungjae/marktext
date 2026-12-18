@@ -76,7 +76,6 @@
       "orderedList": "Sıralı Liste",
       "bulletList": "Sırasız Liste",
       "taskList": "Görev Listesi",
-      "looseListItem": "Gevşek Liste Öğesi",
       "horizontalRule": "Yatay Çizgi",
       "frontMatter": "Ön Bilgi"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "İki Boşluk"
         },
         "orderListDelimiter": "Sıralı liste ayracı",
-        "preferLooseListItem": "Gevşek liste öğelerini tercih et",
         "title": "Listeler"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Sıralı Liste",
       "bulletList": "Sırasız Liste",
       "taskList": "Görev Listesi",
-      "looseListItem": "Gevşek Liste Öğesi",
       "paragraph": "Paragraf",
       "horizontalLine": "Yatay Çizgi",
       "frontMatter": "Ön Bilgi",

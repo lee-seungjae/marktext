@@ -76,7 +76,6 @@
       "orderedList": "순서 목록",
       "bulletList": "글머리 기호 목록",
       "taskList": "작업 목록",
-      "looseListItem": "느슨한 목록 항목",
       "horizontalRule": "수평선",
       "frontMatter": "프론트 매터"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "두 개 공백"
         },
         "orderListDelimiter": "순서 목록 구분자",
-        "preferLooseListItem": "느슨한 목록 항목 선호",
         "title": "목록"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "순서 목록",
       "bulletList": "글머리 기호 목록",
       "taskList": "작업 목록",
-      "looseListItem": "느슨한 목록 항목",
       "paragraph": "단락",
       "horizontalLine": "수평선",
       "frontMatter": "프론트 매터",

@@ -76,7 +76,6 @@
       "orderedList": "Liste ordonnée",
       "bulletList": "Liste à puces",
       "taskList": "Liste de tâches",
-      "looseListItem": "Élément de liste lâche",
       "horizontalRule": "Règle horizontale",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Deux espaces"
         },
         "orderListDelimiter": "Délimiteur de liste ordonnée",
-        "preferLooseListItem": "Préférer les éléments de liste lâches",
         "title": "Listes"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Liste ordonnée",
       "bulletList": "Liste à puces",
       "taskList": "Liste de tâches",
-      "looseListItem": "Élément de liste lâche",
       "paragraph": "Paragraphe",
       "horizontalLine": "Ligne horizontale",
       "frontMatter": "Front Matter",

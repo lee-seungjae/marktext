@@ -76,7 +76,6 @@
       "orderedList": "Lista Ordenada",
       "bulletList": "Lista con Viñetas",
       "taskList": "Lista de Tareas",
-      "looseListItem": "Elemento de Lista Suelto",
       "horizontalRule": "Regla Horizontal",
       "frontMatter": "Front Matter"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "Dos Espacios"
         },
         "orderListDelimiter": "Delimitador de lista ordenada",
-        "preferLooseListItem": "Preferir elementos de lista sueltos",
         "title": "Listas"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "Lista Ordenada",
       "bulletList": "Lista con Viñetas",
       "taskList": "Lista de Tareas",
-      "looseListItem": "Elemento de Lista Suelto",
       "paragraph": "Párrafo",
       "horizontalLine": "Línea Horizontal",
       "frontMatter": "Front Matter",

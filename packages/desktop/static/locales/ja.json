@@ -76,7 +76,6 @@
       "orderedList": "番号付きリスト",
       "bulletList": "箇条書きリスト",
       "taskList": "タスクリスト",
-      "looseListItem": "ルーズリスト項目",
       "horizontalRule": "水平線",
       "frontMatter": "フロントマター"
     },
@@ -696,7 +695,6 @@
           "twoSpaces": "2つ のスペース"
         },
         "orderListDelimiter": "番号付きリスト区切り文字",
-        "preferLooseListItem": "ルーズリスト項目を優先",
         "title": "リスト"
       }
     },
@@ -845,7 +843,6 @@
       "orderList": "番号付きリスト",
       "bulletList": "箇条書きリスト",
       "taskList": "タスクリスト",
-      "looseListItem": "ルーズリスト項目",
       "paragraph": "段落",
       "horizontalLine": "水平線",
       "frontMatter": "フロントマター",

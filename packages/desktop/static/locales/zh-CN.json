@@ -76,7 +76,6 @@
       "orderedList": "有序列表",
       "bulletList": "无序列表",
       "taskList": "任务列表",
-      "looseListItem": "宽松列表项",
       "horizontalRule": "水平分割线",
       "frontMatter": "前置元数据"
     },
@@ -696,7 +695,6 @@
           "title": "列表缩进"
         },
         "orderListDelimiter": "有序列表分隔符",
-        "preferLooseListItem": "首选宽松列表项",
         "title": "列表"
       }
     },
@@ -846,7 +844,6 @@
       "orderList": "有序列表",
       "bulletList": "无序列表",
       "taskList": "任务列表",
-      "looseListItem": "宽松列表项",
       "paragraph": "段落",
       "horizontalRule": "水平分割线",
       "horizontalLine": "水平分割线",

@@ -15,6 +15,7 @@ import HtmlToMarkdown from '../state/htmlToMarkdown';
 import { MarkdownToState } from '../state/markdownToState';
 import { isAnyListState, isParagraphState, markdownListMarker } from '../state/types';
 import { getClipboardImageFile, getCopyTextType, isHttpUrl, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
+import { readFragment } from './copyData';
 import { pasteClipboardImage, readClipboardImage } from './image';
 import { hasMarkdownSource } from './markdownSource';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
@@ -25,6 +26,7 @@ import { PasteType } from './types';
 // Selection and target captured before any block mutation.
 interface IPasteContext {
     anchorBlock: Content;
+    replacedRange: boolean;
     wrapperBlock: Nullable<Parent>;
     originWrapperBlock: Nullable<Parent>;
     start: { offset: number };
@@ -226,6 +228,7 @@ interface IListMergeSeam {
     sewOffset: number;
     canFold: boolean;
     pastedCount: number;
+    lastChildIndex: number;
     trailingStates: TState[];
 }
 
@@ -248,7 +251,8 @@ function seatListMergeCursor(muya: Muya, newList: Parent, seam: IListMergeSeam):
         return;
     }
     const lastPastedIndex = itemIndex + pastedCount - (canFold ? 1 : 0);
-    seatCursorAtSeam(newList.find(lastPastedIndex) as Nullable<Parent>, sewOffset);
+    const item = newList.find(lastPastedIndex) as Nullable<Parent>;
+    seatCursorAtSeam(item?.find(seam.lastChildIndex) as Nullable<Parent>, sewOffset);
 }
 
 function getListPasteTarget(
@@ -259,7 +263,9 @@ function getListPasteTarget(
         return null;
 
     const listItemName = firstState.name === 'task-list' ? 'task-list-item' : 'list-item';
-    const listItem = ctx.anchorBlock.closestBlock(listItemName);
+    const listItem = ctx.wrapperBlock?.parent;
+    if (listItem?.blockName !== listItemName)
+        return null;
     const listBlock = listItem?.parent;
     if (listItem == null || listBlock == null || listBlock.blockName !== firstState.name)
         return null;
@@ -276,7 +282,7 @@ function getListPasteTarget(
     if (anchorPara == null || !isParagraphState(anchorPara))
         return null;
 
-    return { firstState, listBlock, listState, itemIndex, paraIndex, currentItem, anchorPara };
+    return { firstState, listBlock, listState, itemIndex, paraIndex, currentItem, anchorPara, replacedRange: ctx.replacedRange };
 }
 
 function mergeListPaste(
@@ -292,14 +298,25 @@ function mergeListPaste(
     const pastedItems = firstState.children;
     const pastedFirst = pastedItems[0].children[0];
 
-    // Task lists append every pasted item; bullet and ordered lists merge the first paragraph inline.
-    const canFold = firstState.name !== 'task-list' && isParagraphState(pastedFirst);
+    const lastChildIndex = pastedItems[pastedItems.length - 1].children.length - 1;
+    // A whole task replacing a selection owns its checkbox. An insertion
+    // into a nonempty task still appends separate tasks.
+    const replaceTask = firstState.name === 'task-list' && !head && !tail && target.replacedRange;
+    const canFold = (firstState.name !== 'task-list' || replaceTask) && isParagraphState(pastedFirst);
 
     const mergedChildren = [...listState.children];
     let foldedOnly = false;
     if (canFold) {
         anchorPara.text = head + pastedFirst.text;
-        currentItem.children = [...currentItem.children, ...pastedItems[0].children.slice(1)];
+        // The surviving suffix belongs to the last pasted item when the
+        // paragraph's beginning was replaced, including its nested lists.
+        if (replaceTask && currentItem.name === 'task-list-item' && pastedItems[0].name === 'task-list-item')
+            currentItem.meta.checked = pastedItems[0].meta.checked;
+        const suffix = (head === '' || target.replacedRange) && pastedItems.length > 1
+            ? currentItem.children.splice(paraIndex + 1)
+            : [];
+        currentItem.children.splice(paraIndex + 1, 0, ...pastedItems[0].children.slice(1));
+        pastedItems[pastedItems.length - 1].children.push(...suffix);
         mergedChildren.splice(itemIndex + 1, 0, ...pastedItems.slice(1));
         foldedOnly
             = pastedItems.length === 1
@@ -311,7 +328,7 @@ function mergeListPaste(
         mergedChildren.splice(itemIndex + 1, 0, ...pastedItems);
     }
 
-    const loose = listState.meta.loose || firstState.meta.loose;
+    const loose = listState.meta.loose || (!clipboard.muya.options.githubFormatting && firstState.meta.loose);
     const mergedListState = {
         ...listState,
         meta: { ...listState.meta, loose },
@@ -332,6 +349,7 @@ function mergeListPaste(
         sewOffset,
         canFold,
         pastedCount: pastedItems.length,
+        lastChildIndex: pastedItems.length === 1 && canFold ? paraIndex + lastChildIndex : lastChildIndex,
         trailingStates: states.slice(1),
     });
 }
@@ -340,6 +358,7 @@ function applyParsedPaste(
     clipboard: Clipboard,
     ctx: IPasteContext,
     markdown: string,
+    fragment?: TState[],
 ): void {
     const { muya } = clipboard;
     const { anchorBlock, start, end, content } = ctx;
@@ -348,7 +367,11 @@ function applyParsedPaste(
     if (markdown.trim().length === 0)
         return;
 
-    const states = new MarkdownToState({
+    const quote = fragment?.[0];
+    if (quote?.name === 'block-quote' && ctx.wrapperBlock?.parent?.blockName === 'block-quote')
+        fragment = quote.children;
+
+    const states = fragment ?? new MarkdownToState({
         ...muya.options,
         githubAlerts: muya.options.githubAlerts && ctx.wrapperBlock?.parent?.isScrollPage === true,
     }).generate(markdown);
@@ -502,6 +525,7 @@ function applyHtmlBlockPaste(
 
 // Clipboard values must be captured before async work can detach the DataTransfer.
 interface IPasteData {
+    fragment?: TState[];
     text: string;
     html: string;
     imageFile: File | null;
@@ -515,6 +539,8 @@ function applyNormalizedPaste(
     text: string,
     html: string,
     pasteType: PasteType,
+    fragment?: TState[],
+    replacedRange = false,
 ): void {
     const { bulletListMarker, githubFormatting } = clipboard.muya.options;
     const copyType = getCopyTextType(html, text, pasteType);
@@ -524,6 +550,7 @@ function applyNormalizedPaste(
     const wrapperBlock = anchorBlock.getAnchor();
     const ctx: IPasteContext = {
         anchorBlock,
+        replacedRange,
         wrapperBlock,
         originWrapperBlock: wrapperBlock,
         start,
@@ -548,7 +575,7 @@ function applyNormalizedPaste(
         if (isLiteralAnchor || isPlainInlineSpaces)
             applyLiteralPaste(clipboard, ctx, isPlainInlineSpaces ? text : markdown);
         else
-            applyParsedPaste(clipboard, ctx, markdown);
+            applyParsedPaste(clipboard, ctx, markdown, fragment);
     }
     else if (pasteType === PasteType.PASTE_AS_PLAIN_TEXT) {
         applyPlainTextBlockHtml(clipboard, ctx, text);
@@ -583,6 +610,8 @@ async function applyTextPaste(
     if (!html && isStandaloneTableHtml(text))
         html = text;
 
+    const selection = clipboard.selection.getTextSelection();
+    const revision = selection?.isSelectionInSameBlock === false ? clipboard.muya.editor.jsonState.revision : undefined;
     const cursorBeforeNormalize = anchorBlock.getCursor();
 
     html = await normalizePastedHTML(html, {
@@ -597,8 +626,28 @@ async function applyTextPaste(
                 cursorBeforeNormalize.end,
             ),
     });
-    if (!clipboard.muya.isReadOnly && clipboard.muya.isBlockInDocument(anchorBlock) && anchorBlock.getCursor())
-        clipboard.muya.transact(() => applyNormalizedPaste(clipboard, anchorBlock, text, html, pasteType));
+    const { muya } = clipboard;
+    const current = clipboard.selection.getTextSelection();
+    if (!selection || !current || !muya.canMutate || (revision !== undefined && revision !== muya.editor.jsonState.revision)
+        || !muya.isBlockInDocument(anchorBlock)
+        || (['anchor', 'focus'] as const).some(edge => current[edge]?.block !== selection[edge]?.block
+            || current[edge]?.offset !== selection[edge]?.offset)) {
+        return;
+    }
+
+    // Async conversion must finish before deleting anything. Both changes
+    // share a synchronous history entry and one final spacing decision.
+    muya.transact(() => {
+        let target = anchorBlock;
+        if (!current.isSelectionInSameBlock) {
+            clipboard.cutHandler();
+            const next = clipboard.selection.getTextSelection()?.anchor.block;
+            if (!next?.getCursor())
+                throw new Error('Missing insertion point after range deletion');
+            target = next;
+        }
+        applyNormalizedPaste(clipboard, target, text, html, pasteType, data.fragment, !current.isSelectionInSameBlock);
+    });
 }
 
 async function pasteInternalImageText(clipboard: Clipboard, data: IPasteData): Promise<void> {
@@ -639,15 +688,9 @@ async function pasteExternalData(clipboard: Clipboard, data: IPasteData, target:
     if (!anchorBlock || anchorBlock !== target || muya.isReadOnly || !muya.isBlockInDocument(anchorBlock))
         return;
 
-    if (!isSelectionInSameBlock) {
-        clipboard.cutHandler();
-        await applyPaste(clipboard, data);
-        return;
-    }
-
     // Normalize newlines before computing offsets or splitting lines.
     const text = data.text.replace(/\r\n?/g, '\n');
-    if (!imageFile && !clipboard.selection.image) {
+    if (isSelectionInSameBlock && !imageFile && !clipboard.selection.image) {
         const urlPaste = getUrlPaste(clipboard, anchorBlock, text, pasteType);
         if (urlPaste) {
             pasteUrl(clipboard, anchorBlock, urlPaste);
@@ -708,7 +751,8 @@ export function pasteSelection(
     const html = rawHtml ?? event.clipboardData.getData('text/html');
     const imageFile = getClipboardImageFile(event.clipboardData);
 
-    return applyPaste(clipboard, { text, html, imageFile, pasteType: clipboard.pasteType, internalImage: readClipboardImage(html, text) });
+    const fragment = clipboard.pasteType === PasteType.NORMAL ? readFragment(event.clipboardData, text) : undefined;
+    return applyPaste(clipboard, { text, html, fragment, imageFile, pasteType: clipboard.pasteType, internalImage: readClipboardImage(html, text) });
 }
 
 // Treat the supplied text as Markdown source without synthesizing rich HTML.

@@ -49,9 +49,11 @@ function stubCrossSelection(
     focusOffset: number,
     direction = SelectionDirection.FORWARD,
 ) {
+    const anchorPath = anchorBlock.path;
+    const focusPath = focusBlock.path;
     muya.editor.selection.getTextSelection = () => ({
-        anchor: { offset: anchorOffset, block: anchorBlock, path: anchorBlock.path },
-        focus: { offset: focusOffset, block: focusBlock, path: focusBlock.path },
+        anchor: { offset: anchorOffset, block: anchorBlock, path: anchorPath },
+        focus: { offset: focusOffset, block: focusBlock, path: focusPath },
         isCollapsed: false,
         isSelectionInSameBlock: false,
         direction,
@@ -137,4 +139,33 @@ describe('reverse selection across outermost blocks', () => {
 
         expect(muya.editor.clipboard.getClipboardData().text).toBe('pha\n\n- middle\n\nbe\n');
     });
+});
+
+describe('nested list replacements', () => {
+    it('copies sibling items relative to their containing list', () => {
+        const muya = bootMuya('- P\n  - a\n  - b\n- Q\n');
+        const a = muya.editor.scrollPage!.firstContentInDescendant()!.nextContentInContext()!;
+        stubCrossSelection(muya, a, 0, a.nextContentInContext()!, 1);
+        expect(muya.editor.clipboard.getClipboardData().text).toBe('- a\n- b\n');
+    });
+
+    it.each([false, true])('moves surviving children with the joined paragraph (reverse %s)', (reverse) => {
+        const muya = bootMuya('- A\n- B\n  - C\n- D\n');
+        const a = muya.editor.scrollPage!.firstContentInDescendant()!;
+        const b = a.nextContentInContext()!;
+        if (reverse)
+            stubCrossSelection(muya, b, 0, a, 1, SelectionDirection.BACKWARD);
+        else
+            stubCrossSelection(muya, a, 1, b, 0);
+        muya.editor.clipboard.cutHandler();
+        expect(muya.getMarkdown()).toBe('- AB\n  - C\n- D\n');
+    });
+});
+
+it('joins the end item into a deeper start item with all surviving children', () => {
+    const muya = bootMuya('- P\n  - A\n- B\n  - C\n  - D\n- Q\n');
+    const a = muya.editor.scrollPage!.firstContentInDescendant()!.nextContentInContext()!;
+    stubCrossSelection(muya, a, 1, a.nextContentInContext()!, 0);
+    muya.editor.clipboard.cutHandler();
+    expect(muya.getMarkdown()).toBe('- P\n  - AB\n    - C\n    - D\n- Q\n');
 });

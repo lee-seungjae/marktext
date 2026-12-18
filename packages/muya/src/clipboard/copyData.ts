@@ -9,13 +9,25 @@ import type Clipboard from './index';
 import { SelectionDirection } from '../selection/types';
 import { serializeParagraphBreaks } from '../state/paragraphBreaks';
 import StateToMarkdown from '../state/stateToMarkdown';
+import { isAnyListState } from '../state/types';
 import { githubAlertBlockType } from '../utils/githubAlerts';
 import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
 import { imageClipboardData } from './image';
 import { withMarkdownSource } from './markdownSource';
 import { CopyType } from './types';
 
+// A private format identifies the last trusted fragment. Never instantiate
+// arbitrary block states supplied by another application.
+export const FRAGMENT_TYPE = 'application/x-marktext-fragment';
+let fragment: { id: string; text: string; states: TState[] } | undefined;
+
+export function readFragment(data: DataTransfer, text: string): TState[] | undefined {
+    if (fragment && fragment.text === text && data.getData(FRAGMENT_TYPE) === fragment.id)
+        return structuredClone(fragment.states);
+}
+
 export interface IClipboardPayload {
+    states?: TState[];
     html: string;
     text: string;
 }
@@ -298,9 +310,18 @@ function collectSameOutMostBlockState(order: ICopyOrder): TState[] {
             return partial.children;
     }
 
+    // Outer list items outside the selection are context, not copied items.
+    let container = anchorOutMostBlock as Parent;
+    for (let parent = startBlock.parent; parent && parent !== container; parent = parent.parent) {
+        if (['bullet-list', 'order-list', 'task-list'].includes(parent.blockName) && endBlock.isInBlock(parent)) {
+            container = parent;
+            break;
+        }
+    }
+
     copyState.push(
         buildRangeContainerState(
-            anchorOutMostBlock as Parent,
+            container,
             startBlock,
             startOffset,
             endBlock,
@@ -384,6 +405,8 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
     const text = clipboardMarkdown(clipboard, copyState);
     const html = getClipBoardHtml(text, options);
 
+    if (copyState.length === 1 && (isAnyListState(copyState[0]) || copyState[0].name === 'block-quote'))
+        return { html, text, states: copyState };
     return { html, text };
 }
 
@@ -436,7 +459,7 @@ export function writeClipboardData(
 
     const { copyType } = clipboard;
 
-    const { html, text } = clipboard.getClipboardData();
+    const { html, text, states } = clipboard.getClipboardData();
 
     // Preserve the system clipboard when there is nothing to copy (#3130).
     if (text.length === 0)
@@ -445,4 +468,9 @@ export function writeClipboardData(
     const payload = formatClipboardPayload(clipboard, copyType, text, html);
     event.clipboardData.setData('text/html', payload.html);
     event.clipboardData.setData('text/plain', payload.text);
+    if (states && copyType === CopyType.NORMAL) {
+        const id = crypto.randomUUID();
+        fragment = { id, text, states: structuredClone(states) };
+        event.clipboardData.setData(FRAGMENT_TYPE, id);
+    }
 }

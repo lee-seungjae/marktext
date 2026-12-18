@@ -43,10 +43,10 @@ afterEach(() => {
         delete (window as Partial<Window>).MUYA_VERSION;
 });
 
-function bootMuya(markdown: string): Muya {
+function bootMuya(markdown: string, githubFormatting = false): Muya {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const muya = new MuyaClass(host, { markdown } as ConstructorParameters<typeof MuyaClass>[1]);
+    const muya = new MuyaClass(host, { markdown, githubFormatting } as ConstructorParameters<typeof MuyaClass>[1]);
     muya.init();
     bootedHosts.push(muya.domNode);
     return muya;
@@ -150,5 +150,19 @@ describe('paste — same-type list merges into the enclosing list (A5, muyajs pa
         expect(await paste(muya, empty, 0, 0, '1. one\n2. two')).toBe(
             '1. A\n2. one\n3. two\n4. B\n',
         );
+    });
+});
+
+describe('github list paste', () => {
+    it('uses destination spacing when the incoming list is loose', async () => {
+        const muya = bootMuya('- a\n- b\n', true);
+        const block = contentBlocks(muya)[0];
+        expect(await paste(muya, block, 1, 1, '- x\n\n- y')).toBe('- ax\n- y\n- b\n');
+    });
+
+    it('keeps children with the original suffix when pasting at the start', async () => {
+        const muya = bootMuya('- A\n- B\n  - C\n- D\n', true);
+        const block = contentBlocks(muya)[1];
+        expect(await paste(muya, block, 0, 0, '- X\n- Y')).toBe('- A\n- X\n- YB\n  - C\n- D\n');
     });
 });

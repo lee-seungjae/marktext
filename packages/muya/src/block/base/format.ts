@@ -17,6 +17,7 @@ import type SetextHeading from '../commonMark/setextHeading';
 import type Parent from './parent';
 import type TreeNode from './treeNode';
 import Content from '../../block/base/content';
+import { moveItemTail } from '../../block/joinParagraphs';
 import { ScrollPage } from '../../block/scrollPage';
 import {
     CLASS_NAMES,
@@ -1601,23 +1602,8 @@ class Format extends Content {
         // bullet (#1845). Other containers keep them (#5423). From a table cell
         // they go after the table, since a row holds only cells (#5386).
         const hostBlock = this.getAnchor();
-        const nextContainer = paragraphBlock.parent;
-        const nextContainerIsListItem = nextContainer?.blockName === 'list-item'
-            || nextContainer?.blockName === 'task-list-item';
-        if (hostBlock && nextContainer !== hostBlock.parent && nextContainerIsListItem) {
-            const trailing: TreeNode[] = [];
-            let sibling = paragraphBlock.next;
-            while (sibling) {
-                trailing.push(sibling);
-                sibling = sibling.next;
-            }
-
-            let anchor: Parent = hostBlock;
-            for (const block of trailing) {
-                block.insertInto(hostBlock.parent!, anchor.next as Nullable<Parent>);
-                anchor = block as Parent;
-            }
-        }
+        if (hostBlock)
+            moveItemTail(hostBlock, paragraphBlock);
 
         let needRemovedBlock: Nullable<Parent> = paragraphBlock;
         while (

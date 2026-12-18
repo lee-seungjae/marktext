@@ -112,6 +112,10 @@ class Clipboard {
             if (isSelectionInSameBlock)
                 return;
 
+            // Printable keys are replaced in beforeinput, once the actual text
+            // is known. Cutting on keydown commits an intermediate empty item.
+            if (event.isComposing || event.keyCode === 229 || Array.from(key).length === 1)
+                return;
             if (!shouldCrossBlockCut(key, metaKey, event.ctrlKey))
                 return;
 

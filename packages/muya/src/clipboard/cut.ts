@@ -9,6 +9,7 @@ import Format from '../block/base/format';
 import CodeBlockContent from '../block/content/codeBlockContent';
 import LangInputContent from '../block/content/langInputContent';
 import TableCellContent from '../block/content/tableCell';
+import { moveItemTail } from '../block/joinParagraphs';
 import { ScrollPage } from '../block/scrollPage';
 import { CLASS_NAMES } from '../config';
 import { SelectionDirection } from '../selection/types';
@@ -225,6 +226,13 @@ function removeSpan(before: TreeNode, end: TreeNode, removeEnd: boolean): void {
         prunePrecedingWithinBranch(endBranch, end);
 
         return;
+    }
+
+    if (before.isContent() && before.blockName === 'paragraph.content' && end.isContent() && end.blockName === 'paragraph.content') {
+        const host = before.getAnchor();
+        const paragraph = end.getAnchor();
+        if (host && paragraph && paragraph.parent !== commonParent)
+            moveItemTail(host, paragraph);
     }
 
     // Does any content leaf after `end` survive inside `endBranch`? If

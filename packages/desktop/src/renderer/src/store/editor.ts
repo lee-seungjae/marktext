@@ -106,7 +106,6 @@ interface AffiliationEntry {
   functionType?: string
   listType?: string
   listItemType?: string
-  isLooseListItem?: boolean
   [key: string]: unknown
 }
 
@@ -1483,7 +1482,6 @@ interface ApplicationMenuState {
   canGithubAlerts?: boolean
   isDisabled: boolean
   isMultiline: boolean
-  isLooseListItem: boolean
   isTaskList: boolean
   isCodeFences: boolean
   isCodeContent: boolean
@@ -1501,7 +1499,6 @@ const createApplicationMenuState = ({
   const state: ApplicationMenuState = {
     isDisabled: false,
     isMultiline: start.key !== end.key,
-    isLooseListItem: false,
     isTaskList: false,
     isCodeFences: false,
     isCodeContent: false,
@@ -1532,7 +1529,7 @@ const createApplicationMenuState = ({
   // Check every list level in the affiliation chain — nested lists show all
   // levels (e.g. a ul wrapping an ol checks both). Scanning the full chain (not
   // just the depth-3 loop below) keeps a deeply nested inner list checked. The
-  // loose/task flags come from the INNERMOST list (the one the cursor is in);
+  // task flag comes from the INNERMOST list (the one the cursor is in);
   // the chain is outermost-first, so that is the last ul/ol entry.
   const listEntries = aff.filter((b) => b.type === 'ul' || b.type === 'ol')
   for (const entry of listEntries) {
@@ -1543,9 +1540,6 @@ const createApplicationMenuState = ({
   }
   const innerList = listEntries[listEntries.length - 1]
   if (innerList) {
-    // The engine's affiliation entry carries the loose flag on the list block
-    // itself (derived from `meta.loose`), not via a `children` chain.
-    state.isLooseListItem = !!innerList.isLooseListItem
     state.isTaskList = innerList.listType === 'task'
   }
 

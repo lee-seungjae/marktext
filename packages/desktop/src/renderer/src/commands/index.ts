@@ -332,12 +332,6 @@ const commands: CommandDescriptor[] = [
     }
   },
   {
-    id: 'paragraph.loose-list-item',
-    execute: async() => {
-      focusEditorAndExecute(() => bus.emit('paragraph', 'loose-list-item'))
-    }
-  },
-  {
     id: 'paragraph.paragraph',
     execute: async() => {
       focusEditorAndExecute(() => bus.emit('paragraph', 'paragraph'))

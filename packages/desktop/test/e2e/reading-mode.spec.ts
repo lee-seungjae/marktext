@@ -79,9 +79,9 @@ test('reading disables paste and all paragraph and format commands, then restore
     })
   try {
     await page.locator('.mu-paragraph .mu-content').first().click()
-    await expect
-      .poll(async() => (await menuState()).states['/paragraphMenuEntry/looseListItemMenuItem'])
-      .toBe(false)
+    await expect.poll(() => app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()?.getMenuItemById('paragraphMenuItem')?.checked
+    )).toBe(true)
     await expect(page.locator('.document-mode')).toHaveCount(0)
     const before = await menuState()
     expect(before.states['/pasteMenuItem']).toBe(true)

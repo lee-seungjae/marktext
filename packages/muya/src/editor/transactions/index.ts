@@ -208,7 +208,8 @@ export class EditTransactions {
         const history = options.history ?? 'merge';
         let operation = deepClone(input);
         let corrections: JSONOp = null;
-        if (operation !== null && !options.replay) {
+        // Rebuilding from Markdown (source mode or a reload) imports authored spacing.
+        if (operation !== null && !options.replay && !(view === 'rebuild' && this._options().githubFormatting)) {
             const before = this._state.rawState;
             for (const rule of EDITING_RULES) {
                 const after = this._state.preview(operation);

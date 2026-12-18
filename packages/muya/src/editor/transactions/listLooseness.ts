@@ -38,7 +38,7 @@ function changesLayout(previous: readonly TState[], root: readonly TState[], pat
     return isState(owner) && (owner.name === 'html-block' || owner.name === 'thematic-break');
 }
 
-function collectCandidates(previous: readonly TState[], root: readonly TState[], op: JSONOp): IListLocation[] {
+function collectCandidates(previous: readonly TState[], root: readonly TState[], op: JSONOp, edited?: Set<TState>): IListLocation[] {
     const candidates = new Map<TState, IListLocation>();
     const add = (siblings: readonly TState[], index: number, parentPath: Path) => {
         const state = siblings[index];
@@ -63,18 +63,35 @@ function collectCandidates(previous: readonly TState[], root: readonly TState[],
     const cursor = json1.readCursor(op);
     cursor.traverse(null, (component: JSONOpComponent) => {
         const path = cursor.getPath();
-        if (!changesLayout(previous, root, path))
+        const layout = changesLayout(previous, root, path);
+        if (!layout && !edited)
             return;
-        for (let depth = 0; depth < path.length; depth++) {
+        // Only the nearest list owns the edit. A removal's final index
+        // may now point at a different list, which must keep its spacing.
+        let ownerFound = false;
+        for (let depth = path.length - 1; depth >= 0; depth--) {
             const parentPath = path.slice(0, depth);
             const siblings = atPath(root, parentPath);
             const index = path[depth];
             if (Array.isArray(siblings) && typeof index === 'number') {
-                for (const offset of [-1, 0, 1])
-                    add(siblings, index + offset, parentPath);
+                const state = siblings[index];
+                if (edited && !ownerFound && state && isAnyListState(state)
+                    && (depth < path.length - 1 || component.i !== undefined)) {
+                    ownerFound = true;
+                    if (layout || state.meta.loose) {
+                        edited.add(state);
+                        add(siblings, index, parentPath);
+                    }
+                    if (!layout)
+                        break;
+                }
+                if (layout) {
+                    for (const offset of [-1, 0, 1])
+                        add(siblings, index + offset, parentPath);
+                }
             }
         }
-        if (typeof component.i === 'object' || component.d !== undefined)
+        if (layout && (typeof component.i === 'object' || component.d !== undefined))
             subtree(atPath(root, path), path);
     });
     return [...candidates.values()];
@@ -88,15 +105,16 @@ function needsLoose(list: TList, options: IMuyaOptions): boolean {
     // Probe a tight serialization so separators from the last promotion
     // cannot by themselves keep this list loose.
     const tight = { ...list, meta: { ...list.meta, loose: false } } as TList;
-    const markdown = new ExportMarkdown({ listIndentation: options.listIndentation, fancyLists: options.fancyLists }).generate([tight]);
+    const markdown = new ExportMarkdown(options).generate([tight]);
     return new MarkdownToState(options).generate(markdown).some(state => isAnyListState(state) && state.meta.loose);
 }
 
-/** Only undo spacing introduced by this rule, never authored spacing. */
+/** Preserve authored spacing outside the edited Markdown list. */
 export function listLoosenessOperations(previous: readonly TState[], root: readonly TState[], op: JSONOp, options: IMuyaOptions) {
     let operation: JSONOp = null;
     const visited = new Set<TState>();
-    for (const location of collectCandidates(previous, root, op)) {
+    const edited = options.githubFormatting ? new Set<TState>() : undefined;
+    for (const location of collectCandidates(previous, root, op, edited)) {
         const { siblings, parentPath } = location;
         const list = siblings[location.index] as TList;
         if (visited.has(list))
@@ -114,7 +132,8 @@ export function listLoosenessOperations(previous: readonly TState[], root: reado
         group.forEach(state => visited.add(state));
         // Bullet/task runs with the same marker are one Markdown list, so
         // looseness must agree across every internal run of that list.
-        const authored = group.some(state => state.meta.loose && !state.meta.autoLoose);
+        const compact = edited && group.some(state => edited.has(state));
+        const authored = !compact && group.some(state => state.meta.loose && !state.meta.autoLoose);
         const loose = authored || group.some(state => needsLoose(state, options));
         // Extra paragraphs are authored structure. Only a separator for an
         // empty first child is provisional until the child gets text.

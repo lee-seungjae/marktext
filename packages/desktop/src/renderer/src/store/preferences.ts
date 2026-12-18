@@ -67,7 +67,6 @@ export interface PreferencesState {
   hideLinkPopup: boolean
   autoCheck: boolean
 
-  preferLooseListItem: boolean
   bulletListMarker: BulletListMarker | string
   orderListDelimiter: OrderListDelimiter | string
   preferHeadingStyle: PreferHeadingStyle | string
@@ -193,7 +192,6 @@ export const usePreferencesStore = defineStore('preferences', {
     hideLinkPopup: false,
     autoCheck: false,
 
-    preferLooseListItem: true,
     bulletListMarker: '-',
     orderListDelimiter: '.',
     preferHeadingStyle: 'atx',

@@ -20,7 +20,6 @@ const PARAGRAPH_MENU_IDS = [
   'orderListMenuItem',
   'bulletListMenuItem',
   'taskListMenuItem',
-  'looseListItemMenuItem',
   'paragraphMenuItem',
   'horizontalLineMenuItem',
   'frontMatterMenuItem'
@@ -110,22 +109,15 @@ describe('updateSelectionMenus', () => {
     expect(paraItem('codeFencesMenuItem').enabled).toBe(true)
   })
 
-  it('disables loose-list-item when the affiliation has neither ul nor ol', () => {
+  it.each([
+    ['ul', 'bulletListMenuItem'],
+    ['ol', 'orderListMenuItem'],
+    ['task', 'taskListMenuItem']
+  ])('keeps only the active %s list command checked', (kind, id) => {
     const menu = makeMenu()
-
-    updateSelectionMenus(menu as unknown as Menu, { affiliation: { p: true } })
-
-    const loose = menu.paragraphItems.find((i) => i.id === 'looseListItemMenuItem')!
-    expect(loose.enabled).toBe(false)
-  })
-
-  it('keeps loose-list-item enabled when the affiliation is a list (ul/ol)', () => {
-    const menu = makeMenu()
-
-    updateSelectionMenus(menu as unknown as Menu, { affiliation: { ul: true } })
-
-    const loose = menu.paragraphItems.find((i) => i.id === 'looseListItemMenuItem')!
-    expect(loose.enabled).toBe(true)
+    updateSelectionMenus(menu as unknown as Menu, { affiliation: { [kind]: true } })
+    expect(menu.paragraphItems.filter((item) => item.checked).map((item) => item.id)).toEqual([id])
+    expect(menu.paragraphItems.find((item) => item.id === id)?.enabled).toBe(true)
   })
 
   it('checks the matching paragraph item via the affiliation -> menu id map', () => {
@@ -190,12 +182,5 @@ describe('updateSelectionMenus — list kinds', () => {
     updateSelectionMenus(menu as unknown as Menu, { affiliation: { ol: true, task: true, ul: true } })
     const ids = menu.paragraphItems.filter((i) => i.checked).map((i) => i.id).sort()
     expect(ids).toEqual(['bulletListMenuItem', 'orderListMenuItem', 'taskListMenuItem'].sort())
-  })
-
-  it('keeps loose-list-item enabled inside a task list', () => {
-    const menu = makeMenu()
-    updateSelectionMenus(menu as unknown as Menu, { affiliation: { task: true } })
-    const loose = menu.paragraphItems.find((i) => i.id === 'looseListItemMenuItem')!
-    expect(loose.enabled).toBe(true)
   })
 })

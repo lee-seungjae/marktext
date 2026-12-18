@@ -178,7 +178,6 @@ const commandCenterStore = useCommandCenterStore()
 const projectStore = useProjectStore()
 
 const {
-  preferLooseListItem,
   autoPairBracket,
   autoPairMarkdownSyntax,
   autoPairQuote,
@@ -464,14 +463,6 @@ watch(lineHeight, (value, oldValue) => {
 watch(editorFontFamily, (value, oldValue) => {
   if (value !== oldValue && editor.value) {
     editor.value.setOptions({ editorFontFamily: resolveEditorFont(value) })
-  }
-})
-
-watch(preferLooseListItem, (value, oldValue) => {
-  if (value !== oldValue && editor.value) {
-    editor.value.setOptions({
-      preferLooseListItem: value
-    })
   }
 })
 
@@ -1778,7 +1769,7 @@ onMounted(() => {
     markdown: props.markdown,
     readOnly: !!currentFile.value?.readOnly,
     locale: getMuyaLocale(language.value),
-    preferLooseListItem: preferLooseListItem.value,
+    preferLooseListItem: false,
     autoPairBracket: autoPairBracket.value,
     autoPairMarkdownSyntax: autoPairMarkdownSyntax.value,
     trimUnnecessaryCodeBlockEmptyLines: trimUnnecessaryCodeBlockEmptyLines.value,

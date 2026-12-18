@@ -192,18 +192,6 @@ export default function(
         type: 'separator'
       },
       {
-        id: 'looseListItemMenuItem',
-        label: t('menu.paragraph.looseListItem'),
-        type: 'checkbox',
-        accelerator: keybindings.getAccelerator('paragraph.loose-list-item') ?? undefined,
-        click(_menuItem, focusedWindow) {
-          actions.looseListItem(focusedWindow as BrowserWindow | undefined)
-        }
-      },
-      {
-        type: 'separator'
-      },
-      {
         id: 'paragraphMenuItem',
         label: t('menu.paragraph.paragraph'),
         type: 'checkbox',

@@ -8,13 +8,6 @@
         </h6>
       </template>
       <template #children>
-        <bool
-          id="setting-preferLooseListItem"
-          :description="preferenceLabel('preferLooseListItem')"
-          :bool="preferLooseListItem"
-          :on-change="(value) => onSelectChange('preferLooseListItem', value)"
-          more="https://spec.commonmark.org/0.29/#loose"
-        />
         <cur-select
           id="setting-bulletListMarker"
           :description="preferenceLabel('bulletListMarker')"
@@ -235,7 +228,6 @@ const { t } = useI18n()
 const preferenceStore = usePreferencesStore()
 
 const {
-  preferLooseListItem,
   bulletListMarker,
   orderListDelimiter,
   preferHeadingStyle,

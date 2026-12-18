@@ -703,6 +703,17 @@ class ParagraphContent extends Format {
         }
         else {
             const previousListItem = listItem.prev;
+            // Backspacing an empty new bullet must not append a second,
+            // invisible paragraph to the previous item and loosen the list.
+            if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()
+                && previousListItem?.isParent() && previousListItem.lastChild?.blockName === 'paragraph') {
+                const previous = previousListItem.lastContentInDescendant();
+                if (previous) {
+                    listItem.remove();
+                    previous.setCursor(previous.text.length, previous.text.length, true);
+                    return;
+                }
+            }
             listItem.forEach((node, i: number) => {
                 const paragraph = (node as Parent).clone() as Parent;
                 previousListItem!.append(paragraph, ChangeSource.User);

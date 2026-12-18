@@ -100,7 +100,6 @@ export interface UserPreferences extends RecoveryPreferences {
   hideLinkPopup: boolean
   autoCheck: boolean
   autoNormalizeLineEndings: boolean
-  preferLooseListItem: boolean
   bulletListMarker: '-' | '*' | '+'
   orderListDelimiter: '.' | ')'
   preferHeadingStyle: 'atx' | 'setext'

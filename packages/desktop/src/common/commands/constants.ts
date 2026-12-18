@@ -68,7 +68,6 @@ const COMMANDS = Object.freeze({
   PARAGRAPH_HEADING_6: 'paragraph.heading-6',
   PARAGRAPH_HORIZONTAL_LINE: 'paragraph.horizontal-line',
   PARAGRAPH_HTML_BLOCK: 'paragraph.html-block',
-  PARAGRAPH_LOOSE_LIST_ITEM: 'paragraph.loose-list-item',
   PARAGRAPH_MATH_FORMULA: 'paragraph.math-formula',
   PARAGRAPH_ORDERED_LIST: 'paragraph.order-list',
   PARAGRAPH_PARAGRAPH: 'paragraph.paragraph',

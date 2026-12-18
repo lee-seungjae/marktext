@@ -80,7 +80,6 @@ const COMMAND_KEY_MAP: Record<string, string> = {
   'paragraph.order-list': 'commands.paragraph.orderList',
   'paragraph.bullet-list': 'commands.paragraph.bulletList',
   'paragraph.task-list': 'commands.paragraph.taskList',
-  'paragraph.loose-list-item': 'commands.paragraph.looseListItem',
 
   'paragraph.paragraph': 'commands.paragraph.paragraph',
   'paragraph.reset-paragraph': 'commands.paragraph.resetParagraph',

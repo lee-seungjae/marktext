@@ -29,10 +29,10 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function boot(markdown: string, preferLooseListItem = false, fancyLists = false) {
+function boot(markdown: string, preferLooseListItem = false, fancyLists = false, githubFormatting = false) {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const muya = new Muya(host, { markdown, preferLooseListItem, fancyLists });
+    const muya = new Muya(host, { markdown, preferLooseListItem, fancyLists, githubFormatting, githubParagraphBreaks: githubFormatting });
     instances.push(muya);
     muya.init();
     return muya;
@@ -386,5 +386,83 @@ describe('list looseness across editing and history', () => {
         muya.undo();
         expect(muya.getState()).toEqual(before);
         expectLoose(muya, false);
+    });
+});
+
+describe('compact lists in GitHub documents', () => {
+    const open = (source: string) => boot(source, false, false, true);
+
+    it.each([
+        ['- a\n\n- b\n', '- 수정\n- b\n'],
+        ['1. a\n\n2. b\n', '1. 수정\n2. b\n'],
+        ['- [x] a\n\n- [ ] b\n', '- [x] 수정\n- [ ] b\n'],
+        ['- a\n\n- [ ] b\n\n- c\n', '- 수정\n- [ ] b\n- c\n'],
+        ['> - a\n>\n> - b\n', '> - 수정\n> - b\n'],
+        ['- a\n\n  - b\n\n  - c\n\n- d\n', '- 수정\n  - b\n\n  - c\n- d\n'],
+        ['- a\n\n- b\n\n# title\n\n* c\n\n* d\n', '- 수정\n- b\n\n# title\n\n* c\n\n* d\n'],
+        ['- a\n\n  second\n\n- b\n', '- 수정\n\n  second\n\n- b\n'],
+        ['- a\n\n  3. third\n\n- b\n', '- 수정\n\n  3. third\n\n- b\n'],
+    ])('only compacts edited items when the structure permits it: %s', (source, expected) => {
+        const muya = open(source);
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.editor.scrollPage!.firstContentInDescendant()!.text = '수정';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it('compacts mixed runs when the task checkbox changes', () => {
+        const muya = open('- a\n\n- [ ] b\n\n- c\n');
+        const checkbox = parentAt(muya, [1, 'children', 0]).attachments.head as TaskListCheckbox;
+        checkbox.update(true, ChangeSource.User);
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- a\n- [x] b\n- c\n');
+        expect(muya.domNode.querySelectorAll('.mu-tight-list')).toHaveLength(3);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe('- a\n\n- [ ] b\n\n- c\n');
+    });
+
+    it('keeps source replacements and the list after a removed block intact', () => {
+        const muya = open('before\n');
+        const raw = '- one\n\n- two\n';
+        muya.replaceContent(`before\n\n${raw}`);
+        expect((muya.getState()[1] as TList).meta.loose).toBe(true);
+        muya.editor.scrollPage!.firstContentInDescendant()!.parent!.remove();
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(raw);
+        expectLoose(muya, true);
+    });
+
+    it.each([
+        ['- one\n- \n- two\n', '- one\n- two\n'],
+        ['1. one\n2. \n3. two\n', '1. one\n2. two\n'],
+        ['- [x] one\n- [ ] \n- [ ] two\n', '- [x] one\n- [ ] two\n'],
+    ])('removes an empty bullet without creating a trailing paragraph: %s', (source, expected) => {
+        const muya = open(source);
+        const empty = parentAt(muya, [0, 'children', 1]).firstContentInDescendant()!;
+        empty.setCursor(0, 0, true);
+        empty.backspaceHandler(new KeyboardEvent('keydown', { key: 'Backspace' }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.editor.selection.anchor?.offset).toBe(3);
+        expectLoose(muya, false);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it('compacts again after removing the second paragraph in an item', () => {
+        const muya = open('- one\n\n  paragraph\n\n- two\n');
+        parentAt(muya, [0, 'children', 0, 'children', 1]).remove();
+        muya.flush();
+        expectLoose(muya, false);
+        expect(muya.getMarkdown(true)).toBe('- one\n- two\n');
+        muya.undo();
+        expectLoose(muya, true);
     });
 });

@@ -89,10 +89,6 @@ export const htmlBlock = (win: Win): void => {
   transformEditorElement(win, 'html')
 }
 
-export const looseListItem = (win: Win): void => {
-  transformEditorElement(win, 'loose-list-item')
-}
-
 export const mathFormula = (win: Win): void => {
   transformEditorElement(win, 'mathblock')
 }
@@ -139,7 +135,6 @@ export const loadParagraphCommands = (commandManager: CommandManager): void => {
   commandManager.add(COMMANDS.PARAGRAPH_HEADING_6, heading6)
   commandManager.add(COMMANDS.PARAGRAPH_HORIZONTAL_LINE, horizontalLine)
   commandManager.add(COMMANDS.PARAGRAPH_HTML_BLOCK, htmlBlock)
-  commandManager.add(COMMANDS.PARAGRAPH_LOOSE_LIST_ITEM, looseListItem)
   commandManager.add(COMMANDS.PARAGRAPH_MATH_FORMULA, mathFormula)
   commandManager.add(COMMANDS.PARAGRAPH_ORDERED_LIST, orderedList)
   commandManager.add(COMMANDS.PARAGRAPH_PARAGRAPH, paragraph)
@@ -170,7 +165,6 @@ const setMultipleStatus = (
 export interface SelectionState {
   affiliation: Record<string, boolean>
   isTable?: boolean
-  isLooseListItem?: boolean
   isTaskList?: boolean
   isDisabled?: boolean
   isMultiline?: boolean
@@ -183,14 +177,12 @@ export interface SelectionState {
 
 const setCheckedMenuItem = (
   paragraphMenu: Menu,
-  { affiliation, isTable, isLooseListItem }: SelectionState
+  { affiliation, isTable }: SelectionState
 ): void => {
   paragraphMenu.items.forEach((item: MenuItem) => (item.checked = false))
   paragraphMenu.items.forEach((item: MenuItem) => {
     if (!item.id) {
       return false
-    } else if (item.id === 'looseListItemMenuItem') {
-      item.checked = !!isLooseListItem
     } else if (
       Object.keys(affiliation).some((b) => {
         if (isTable && item.id === 'tableMenuItem') {
@@ -272,10 +264,6 @@ export const updateSelectionMenus = (
         item.enabled = CROSS_BLOCK_ENABLED_PARAGRAPH.includes(item.id)
       }
     })
-  }
-
-  if (!affiliation.ul && !affiliation.ol && !affiliation.task) {
-    setMultipleStatus(paragraphMenu, ['looseListItemMenuItem'], false)
   }
 
   // Front matter may exist at most once per document; disable the menu item

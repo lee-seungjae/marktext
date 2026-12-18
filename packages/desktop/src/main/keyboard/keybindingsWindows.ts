@@ -59,7 +59,6 @@ const keybindings: Map<string, string> = new Map([
   ['paragraph.order-list', 'Ctrl+G'],
   ['paragraph.bullet-list', 'Ctrl+H'],
   ['paragraph.task-list', 'Ctrl+Alt+X'],
-  ['paragraph.loose-list-item', 'Ctrl+Alt+L'],
   ['paragraph.paragraph', 'Ctrl+Shift+0'],
   ['paragraph.horizontal-line', 'Ctrl+Shift+U'],
   ['paragraph.front-matter', 'Ctrl+Alt+Y'],

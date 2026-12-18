@@ -195,10 +195,6 @@ export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
     "category": "editor",
     "label": "preferences.editor.misc.sourceCodeLineNumbers"
   },
-  "preferLooseListItem": {
-    "category": "markdown",
-    "label": "preferences.markdown.lists.preferLooseListItem"
-  },
   "bulletListMarker": {
     "category": "markdown",
     "label": "preferences.markdown.lists.bulletListMarker"

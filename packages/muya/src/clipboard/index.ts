@@ -7,6 +7,7 @@ import { classifyInputKind } from '../history';
 import { isClipboardEvent, isInputEvent, isKeyboardEvent } from '../utils';
 import { getBlockClipboardData, getClipboardData, writeClipboardData } from './copyData';
 import { cutSelection, deleteTableSelection, insertTextAtCursor } from './cut';
+import { cutListRange, forgetListCut } from './listRange';
 import { pastePlainText, pasteSelection } from './paste';
 import { pasteImageSrc } from './pasteImage';
 import { CopyType, PasteType } from './types';
@@ -89,7 +90,9 @@ class Clipboard {
 
             this.copyHandler(event);
 
-            if (isCut)
+            if (isCut && this.muya.options.githubFormatting)
+                cutListRange(this);
+            else if (isCut)
                 this.cutHandler();
         };
 
@@ -172,6 +175,7 @@ class Clipboard {
     }
 
     copyHandler(event: ClipboardEvent): void {
+        forgetListCut(this);
         writeClipboardData(this, event);
     }
 

@@ -17,6 +17,7 @@ import { isAnyListState, isParagraphState, markdownListMarker } from '../state/t
 import { getClipboardImageFile, getCopyTextType, isHttpUrl, isStandaloneTableHtml, normalizePastedHTML } from '../utils/paste';
 import { readFragment } from './copyData';
 import { pasteClipboardImage, readClipboardImage } from './image';
+import { pasteListRange, standaloneListFragment } from './listRange';
 import { hasMarkdownSource } from './markdownSource';
 import { mergePasteIntoHeading } from './mergePasteIntoHeading';
 import { insertImageSrc, replaceImageAt, resolveImageSrc } from './pasteImage';
@@ -301,7 +302,8 @@ function mergeListPaste(
     const lastChildIndex = pastedItems[pastedItems.length - 1].children.length - 1;
     // A whole task replacing a selection owns its checkbox. An insertion
     // into a nonempty task still appends separate tasks.
-    const replaceTask = firstState.name === 'task-list' && !head && !tail && target.replacedRange;
+    const replaceTask = firstState.name === 'task-list' && !head && !tail
+        && (target.replacedRange || !!clipboard.muya.options.githubFormatting);
     const canFold = (firstState.name !== 'task-list' || replaceTask) && isParagraphState(pastedFirst);
 
     const mergedChildren = [...listState.children];
@@ -354,6 +356,62 @@ function mergeListPaste(
     });
 }
 
+// Compact the incoming fragment before merging so existing nested siblings
+// are untouched. The transaction restores separators required for parsing.
+function compactPastedLists(states: TState[]) {
+    for (const state of states) {
+        if (isAnyListState(state)) {
+            state.meta.loose = false;
+            delete state.meta.autoLoose;
+        }
+        if ('children' in state)
+            compactPastedLists(state.children);
+    }
+}
+
+// A different list kind replacing an entire label belongs at the same
+// level. Nesting it directly after a checkbox turns its marker into text.
+function replaceEmptyListItem(muya: Muya, ctx: IPasteContext, states: TState[]): boolean {
+    const item = ctx.wrapperBlock?.parent;
+    const list = item?.parent;
+    const incoming = states[0];
+    if (!ctx.wrapperBlock?.isFirstChild() || !list || !item
+        || (item.blockName !== 'list-item' && item.blockName !== 'task-list-item')
+        || states.length !== 1 || !isAnyListState(incoming)) {
+        return false;
+    }
+    const original = list.getState();
+    if (!isAnyListState(original))
+        return false;
+
+    const at = list.offset(item);
+    const before = original.children.slice(0, at);
+    const after = original.children.slice(at + 1);
+    const finalItem = incoming.children[incoming.children.length - 1];
+    if (!finalItem?.children.length)
+        return false;
+    const last = finalItem.children.length - 1;
+    finalItem.children.push(...original.children[at].children.slice(1));
+
+    const replacement = ScrollPage.loadBlock(incoming.name).create(muya, incoming);
+    list.replaceWith(replacement);
+    const parent = replacement.parent!;
+    if (before.length) {
+        const leading = { ...original, children: before } as TState;
+        parent.insertBefore(ScrollPage.loadBlock(leading.name).create(muya, leading), replacement);
+    }
+    if (after.length) {
+        const trailing = { ...original, children: after } as TState;
+        if (isAnyListState(trailing) && 'start' in trailing.meta)
+            trailing.meta = { ...trailing.meta, start: trailing.meta.start + at + 1 };
+        parent.insertAfter(ScrollPage.loadBlock(trailing.name).create(muya, trailing), replacement);
+    }
+    const finalBlock = replacement.lastChild as Parent;
+    const target = finalBlock.find(last) as Parent;
+    seatCursorAtSeam(target, lastLeafState(finalItem.children[last])?.text.length ?? 0);
+    return true;
+}
+
 function applyParsedPaste(
     clipboard: Clipboard,
     ctx: IPasteContext,
@@ -378,6 +436,8 @@ function applyParsedPaste(
 
     if (states.length === 0)
         return;
+    if (muya.options.githubFormatting)
+        compactPastedLists(states);
 
     const head = content.substring(0, start.offset);
     const tail = content.substring(end.offset);
@@ -399,6 +459,9 @@ function applyParsedPaste(
         mergeListPaste(clipboard, states, head, tail, listTarget);
         return;
     }
+
+    if (muya.options.githubFormatting && !head && !tail && replaceEmptyListItem(muya, ctx, states))
+        return;
 
     let mergeText = inlineMergeText(states[0], head.length > 0);
 
@@ -638,6 +701,13 @@ async function applyTextPaste(
     // Async conversion must finish before deleting anything. Both changes
     // share a synchronous history entry and one final spacing decision.
     muya.transact(() => {
+        const incoming = data.fragment?.[0];
+        if (muya.options.githubFormatting && incoming && isAnyListState(incoming)) {
+            compactPastedLists([incoming]);
+            if (pasteListRange(clipboard, current, incoming))
+                return;
+            data.fragment = standaloneListFragment([incoming]);
+        }
         let target = anchorBlock;
         if (!current.isSelectionInSameBlock) {
             clipboard.cutHandler();

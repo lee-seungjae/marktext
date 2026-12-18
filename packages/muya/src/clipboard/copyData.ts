@@ -13,6 +13,7 @@ import { isAnyListState } from '../state/types';
 import { githubAlertBlockType } from '../utils/githubAlerts';
 import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
 import { imageClipboardData } from './image';
+import { standaloneListFragment } from './listRange';
 import { withMarkdownSource } from './markdownSource';
 import { CopyType } from './types';
 
@@ -402,7 +403,7 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
 
     const copyState = collectCopyState(order);
 
-    const text = clipboardMarkdown(clipboard, copyState);
+    const text = clipboardMarkdown(clipboard, clipboard.muya.options.githubFormatting ? standaloneListFragment(copyState) : copyState);
     const html = getClipBoardHtml(text, options);
 
     if (copyState.length === 1 && (isAnyListState(copyState[0]) || copyState[0].name === 'block-quote'))

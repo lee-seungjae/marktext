@@ -5,6 +5,7 @@ import type { Muya } from '../../muya';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya as MuyaClass } from '../../muya';
 import { SelectionDirection } from '../../selection/types';
+import { pasteListRange } from '../listRange';
 
 // muyajs `pasteCtrl` list MERGE: pasting a same-type, same-marker list into a
 // list item merges the first pasted item inline into the current item, appends
@@ -154,10 +155,54 @@ describe('paste — same-type list merges into the enclosing list (A5, muyajs pa
 });
 
 describe('github list paste', () => {
+    it('omits an unselected ancestor in plain text and preserves the destination parent checkbox', () => {
+        const source = '- [x] Parent\n  - [ ] A\n  - [x] B\n- [ ] C\n';
+        const muya = bootMuya(source, true);
+        const [parent, a, b, c] = contentBlocks(muya);
+        const selection = {
+            anchor: { offset: 0, block: b, path: b.path },
+            focus: { offset: 1, block: c, path: c.path },
+            isCollapsed: false,
+            isSelectionInSameBlock: false,
+            direction: SelectionDirection.FORWARD,
+        };
+        muya.editor.selection.getTextSelection = () => selection;
+        const copied = muya.editor.clipboard.getClipboardData();
+        expect(copied.text).toBe('- [x] B\n- [ ] C\n');
+        const target = bootMuya('- [ ] Top\n  - [ ] X\n  - [ ] Y\n- [x] Z\n', true);
+        const [, , y, z] = contentBlocks(target);
+        target.transact(() => {
+            expect(pasteListRange(target.editor.clipboard, {
+                ...selection,
+                anchor: { offset: 0, block: y, path: y.path },
+                focus: { offset: 1, block: z, path: z.path },
+            }, copied.states![0])).toBe(true);
+        });
+        expect(target.getMarkdown()).toBe('- [ ] Top\n  - [ ] X\n  - [x] B\n- [ ] C\n');
+        expect(parent.text).toBe('Parent');
+        expect(a.text).toBe('A');
+        target.undo();
+        expect(target.getMarkdown()).toBe('- [ ] Top\n  - [ ] X\n  - [ ] Y\n- [x] Z\n');
+    });
+
     it('uses destination spacing when the incoming list is loose', async () => {
         const muya = bootMuya('- a\n- b\n', true);
         const block = contentBlocks(muya)[0];
         expect(await paste(muya, block, 1, 1, '- x\n\n- y')).toBe('- ax\n- y\n- b\n');
+    });
+
+    it('replaces a task label with sibling bullets and keeps its children with the suffix', async () => {
+        const muya = bootMuya('- [ ] a\n- [x] b\n  - child\n- [ ] c\n', true);
+        const block = contentBlocks(muya)[1];
+        const result = await paste(muya, block, 0, 1, '- x\n- y');
+        expect(result).toBe('- [ ] a\n- x\n- y\n  - child\n- [ ] c\n');
+        expect(muya.editor.activeContentBlock?.text).toBe('y');
+    });
+
+    it('replaces a whole task list with a numbered list', async () => {
+        const muya = bootMuya('- [x] a\n', true);
+        const result = await paste(muya, contentBlocks(muya)[0], 0, 1, '1. x\n2. y');
+        expect(result).toBe('1. x\n2. y\n');
     });
 
     it('keeps children with the original suffix when pasting at the start', async () => {

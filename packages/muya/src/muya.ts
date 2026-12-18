@@ -1276,7 +1276,9 @@ export class Muya {
         }
 
         if (type === 'loose-list-item') {
-            this._toggleLooseList(block);
+            const list = this._closestListAtCursor();
+            if (list)
+                this._toggleLooseList(list);
             return;
         }
 

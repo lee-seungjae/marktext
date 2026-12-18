@@ -285,6 +285,27 @@ describe('list looseness across editing and history', () => {
         expectLoose(muya, loose);
     });
 
+    it.each([
+        [0, '둘', '둘\n\n  - 셋', '둘\n  - 셋'],
+        [1, '다섯', '다섯\n  - 여섯', '다섯\n\n  - 여섯'],
+    ] as const)('toggles only the nested list in item %i', (index, text, before, after) => {
+        const source = '- 하나\n\n  - 둘\n\n  - 셋\n\n- 넷\n\n  - 다섯\n  - 여섯\n';
+        const muya = boot(source);
+        const list = parentAt(muya, [0, 'children', index, 'children', 1]);
+        list.firstContentInDescendant()!.setCursor(1, 1, true);
+        muya.updateParagraph('loose-list-item');
+        muya.flush();
+
+        const expected = source.replace(before, after);
+        expect(muya.getMarkdown()).toBe(expected);
+        expect(muya.editor.activeContentBlock?.text).toBe(text);
+        expect(muya.editor.selection.anchor?.offset).toBe(1);
+        muya.undo();
+        expect(muya.getMarkdown()).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown()).toBe(expected);
+    });
+
     it('does not let the menu force an unrepresentable tight list', () => {
         const muya = boot('- a\n\n  b\n\n- c\n');
         muya.editor.scrollPage!.firstContentInDescendant()!.setCursor(1, 1, true);

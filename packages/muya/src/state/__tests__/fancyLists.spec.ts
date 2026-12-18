@@ -231,7 +231,8 @@ const PARSE_CASES: IParseCase[] = [
         name: 'a nested list has to start at one',
         markdown: '- x\n  ii. foo\n',
         outline: [{ list: '-', items: [['x\nii. foo']] }],
-        pandoc: [{ list: '-', items: [['x', 'ii. foo']] }],
+        // Pandoc permits a nested Roman list starting at two (2.19.2, 3.1.11.1 and 3.9).
+        pandoc: [{ list: '-', items: [['x', { list: 'lower-roman .', start: 2, items: [['foo']] }]] }],
     },
     {
         name: 'a # list',

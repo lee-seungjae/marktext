@@ -187,7 +187,7 @@ for (const scenario of targetCases) {
 for (const target of ['# Target', '| Target |\n| --- |\n| Value |']) {
   for (const copy of [false, true]) {
     test(`A05 A17 A18 multiline ${copy ? 'copy' : 'move'} into ${target}`, async() => {
-      await withDocument(`甲\n乙\n\n${target}\n`, async({ app, page, filePath }) => {
+      await withDocument(`甲  \n乙\n\n${target}\n`, async({ app, page, filePath }) => {
         await beginDrag(page, await dragPoints(page, 0, 0, 3, 1))
         const modifier = process.platform === 'darwin' ? 'Alt' : 'Control'
         if (copy) await page.keyboard.down(modifier)
@@ -207,8 +207,17 @@ for (const target of ['# Target', '| Target |\n| --- |\n| Value |']) {
   }
 }
 
-test('A06 A12 multiline moves preserve ordinary line breaks and an empty source', async() => {
-  await withDocument('甲\n乙\n\nTarget\n', async({ page }) => {
+test('dragging a GitHub soft break into a heading keeps a single space', async() => {
+  await withDocument('甲\n乙\n\n# Target\n', async({ page }) => {
+    await beginDrag(page, await dragPoints(page, 0, 0, 3, 1))
+    await page.mouse.up()
+    await expect.poll(() => selectedText(page)).toBe('甲 乙')
+    await expect.poll(() => contentTexts(page)).toEqual(['', '# Target甲 乙'])
+  })
+})
+
+test('A06 A12 multiline moves preserve explicit line breaks and an empty source', async() => {
+  await withDocument('甲  \n乙\n\nTarget\n', async({ page }) => {
     await beginDrag(page, await dragPoints(page, 0, 0, 3, 1))
     await page.mouse.up()
     await expect.poll(() => contentTexts(page)).toEqual(['', 'Target甲\n乙'])

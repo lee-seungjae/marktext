@@ -85,6 +85,9 @@ const paragraph = (muya: Muya, text: string) => findContent(muya, 'paragraph.con
 
 describe('cross-block cut starting inside a list or quote (#5385)', () => {
     it.each([
+        ['- A\n- B\n  1. C\n  2. D\n- E\n', '- AC\n  1. D\n- E\n'],
+        ['- A\n  - B\n    1. C\n    2. D\n- E\n', '- AC\n  1. D\n- E\n'],
+        ['- A\n- B\n  1. X\n     - [ ] C\n     - [x] D\n- E\n', '- AC\n  - [x] D\n- E\n'],
         ['- A\n- B\n  - C\n  - D\n    - child\n- E\n', '- AC\n- D\n  - child\n- E\n'],
         ['- A\n  - B\n    - C\n    - D\n  - E\n- F\n', '- AC\n  - D\n  - E\n- F\n'],
         ['- A\n- B\n  - X\n  - Y\n    - C\n    - D\n  - E\n- F\n', '- AC\n- D\n- E\n- F\n'],

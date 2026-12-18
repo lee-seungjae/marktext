@@ -140,16 +140,24 @@ function prunePrecedingWithinBranch(branch: TreeNode, node: TreeNode): void {
 // A surviving sibling at the end of a cut does not imply that the labels
 // above it survived. Remove the selected prefixes all the way to the branch
 // boundary before lifting children, so they cannot be removed a second time.
-function pruneSelectedListParents(branch: TreeNode, survivor: Parent) {
+function pruneSelectedListParents(branch: Parent, survivor: Parent) {
     const nested: ListBlock[] = [];
     for (let node: Nullable<Parent> = survivor; node && node !== branch; node = node.parent) {
         if (node instanceof ListBlock && node.parent?.parent instanceof ListBlock)
             nested.push(node);
     }
     prunePrecedingWithinBranch(branch, survivor);
+    // A different marker cannot be lifted into the enclosing list. Keep
+    // that sublist intact under the surviving edge, in document order.
+    const host = branch.parent instanceof ListBlock ? branch.prev : branch.parent;
+    const ref = branch instanceof ListBlock ? branch : null;
     for (const list of nested) {
         const owner = list.parent!;
         const outer = owner.parent!;
+        if (!list.firstChild && !list.next) {
+            owner.remove();
+            continue;
+        }
         const innerState = list.getState();
         const outerState = outer.getState();
         if (!list.next && innerState.name === outerState.name && isAnyListState(innerState)
@@ -158,12 +166,18 @@ function pruneSelectedListParents(branch: TreeNode, survivor: Parent) {
                 list.firstChild.insertInto(outer, owner);
             owner.remove();
         }
+        else if (!list.next && host?.parent instanceof ListBlock) {
+            list.insertInto(host, ref);
+            owner.remove();
+        }
         else {
-            // Keep the container for a different marker type or trailing blocks.
+            // Keep the container for trailing blocks or a cut across separate lists.
             const label = ScrollPage.loadBlock('paragraph').create(list.muya, { name: 'paragraph', text: '' });
             owner.insertBefore(label, list);
         }
     }
+    if (branch instanceof ListBlock && !branch.firstChild)
+        branch.remove();
 }
 
 // Remove the end branch's selected prefix while preserving its later siblings.
@@ -178,7 +192,7 @@ function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode, joinParagraphs
         const parent = onPath.parent;
         onPath.remove();
         if (parent.children.length > 0) {
-            if (joinParagraphs && (afterBranch instanceof ListBlock || afterBranch.parent instanceof ListBlock))
+            if (joinParagraphs && afterBranch.isParent() && (afterBranch instanceof ListBlock || afterBranch.parent instanceof ListBlock))
                 pruneSelectedListParents(afterBranch, parent);
             return;
         }

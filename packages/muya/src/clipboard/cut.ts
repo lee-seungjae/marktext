@@ -159,7 +159,7 @@ function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode): void {
 // Remove through `after`, preserving `before` and its container chain.
 // The caller has already merged the retained text into `before`.
 // `endsWholeTable` permits removing an entirely selected table instead of keeping its grid.
-function removeBlocks(before: TreeNode, after: TreeNode, endsWholeTable = false): void {
+function removeBlocks(before: TreeNode, after: TreeNode, endsWholeTable = false, joinParagraphs = false): void {
     // A table is exempt from structural removal: empty the spanned cells in
     // place and keep the grid rather than deleting cells/rows.
     const beforeTable = before.closestBlock('table');
@@ -183,13 +183,13 @@ function removeBlocks(before: TreeNode, after: TreeNode, endsWholeTable = false)
         return;
     }
 
-    removeSpan(before, after, true);
+    removeSpan(before, after, true, joinParagraphs);
 }
 
 // Remove the selected span while preserving unselected container children.
 // Remove children before parents so JSON paths remain attached.
 // `removeEnd` also removes the endpoint and its emptied containers.
-function removeSpan(before: TreeNode, end: TreeNode, removeEnd: boolean): void {
+function removeSpan(before: TreeNode, end: TreeNode, removeEnd: boolean, joinParagraphs = false): void {
     const beforeAncestors = new Set<TreeNode>();
     for (let node: Nullable<TreeNode> = before; node; node = node.parent)
         beforeAncestors.add(node);
@@ -228,7 +228,7 @@ function removeSpan(before: TreeNode, end: TreeNode, removeEnd: boolean): void {
         return;
     }
 
-    if (before.isContent() && before.blockName === 'paragraph.content' && end.isContent() && end.blockName === 'paragraph.content') {
+    if (joinParagraphs && before.isContent() && end.isContent()) {
         const host = before.getAnchor();
         const paragraph = end.getAnchor();
         if (host && paragraph && paragraph.parent !== commonParent)
@@ -431,8 +431,13 @@ export function cutSelection(clipboard: Clipboard): void {
     const { tail, lastRemoved, endsWholeTable } = resolveCutEnd(startBlock, endBlock, endOffset);
     startBlock.text = startBlock.text.substring(0, startOffset) + tail;
 
-    if (lastRemoved)
-        removeBlocks(startBlock, lastRemoved, endsWholeTable);
+    if (lastRemoved) {
+        // Language inputs and tables may stop removal at a preceding
+        // paragraph without actually joining it to the start (#5371).
+        const joinParagraphs = lastRemoved === endBlock
+            && startBlock.blockName === 'paragraph.content' && endBlock.blockName === 'paragraph.content';
+        removeBlocks(startBlock, lastRemoved, endsWholeTable, joinParagraphs);
+    }
 
     setCursorAndConvert(startBlock, startOffset);
     resetIfEmpty(clipboard);

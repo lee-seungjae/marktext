@@ -38,6 +38,58 @@ function changesLayout(previous: readonly TState[], root: readonly TState[], pat
     return isState(owner) && (owner.name === 'html-block' || owner.name === 'thematic-break');
 }
 
+function listGroup({ siblings, index }: IListLocation) {
+    // Bullet and task runs with the same marker form one Markdown list.
+    const marker = markdownListMarker(siblings[index] as TList);
+    const matches = (i: number) => {
+        const state = siblings[i];
+        return state && isAnyListState(state) && markdownListMarker(state) === marker;
+    };
+    let start = index;
+    let end = index + 1;
+    while (matches(start - 1)) start--;
+    while (matches(end)) end++;
+    return { start, group: siblings.slice(start, end) as TList[] };
+}
+
+function collectConnectedLists(owner: IListLocation, candidates: Map<TState, IListLocation>, edited: Set<TState>) {
+    if (edited.has(owner.siblings[owner.index]))
+        return;
+    const { start, group } = listGroup(owner);
+    const pending = group.map((_, offset) => ({ ...owner, index: start + offset }));
+    while (pending.length) {
+        const location = pending.pop()!;
+        const list = location.siblings[location.index] as TList;
+        edited.add(list);
+        // Structural edits are already candidates. Ordinary typing in a tight
+        // list needs no export/parse probe, even when a sibling is loose.
+        if (list.meta.loose)
+            candidates.set(list, location);
+        list.children.forEach((item, itemIndex) => {
+            item.children.forEach((child, index) => {
+                if (isAnyListState(child)) {
+                    pending.push({
+                        siblings: item.children,
+                        index,
+                        parentPath: [...location.parentPath, location.index, 'children', itemIndex, 'children'],
+                    });
+                }
+            });
+        });
+    }
+}
+
+function pathAfterEdit(path: Path, component: JSONOpComponent, op: JSONOp): Path | null {
+    if (path.length < 2 || component.i !== undefined || component.d !== undefined
+        || (component.r === undefined && component.p === undefined)) {
+        return path;
+    }
+    // A split can insert siblings before the surviving list. A removal
+    // addresses the old tree, so follow its parent to the new position.
+    const parent = json1.transformPosition(path.slice(0, -1), op);
+    return parent && [...parent, path[path.length - 1]];
+}
+
 function collectCandidates(previous: readonly TState[], root: readonly TState[], op: JSONOp, edited?: Set<TState>): IListLocation[] {
     const candidates = new Map<TState, IListLocation>();
     const add = (siblings: readonly TState[], index: number, parentPath: Path) => {
@@ -62,28 +114,26 @@ function collectCandidates(previous: readonly TState[], root: readonly TState[],
     };
     const cursor = json1.readCursor(op);
     cursor.traverse(null, (component: JSONOpComponent) => {
-        const path = cursor.getPath();
+        const path = edited ? pathAfterEdit(cursor.getPath(), component, op) : cursor.getPath();
+        if (!path)
+            return;
         const layout = changesLayout(previous, root, path);
         if (!layout && !edited)
             return;
-        // Only the nearest list owns the edit. A removal's final index
-        // may now point at a different list, which must keep its spacing.
-        let ownerFound = false;
+        let owner: IListLocation | undefined;
         for (let depth = path.length - 1; depth >= 0; depth--) {
             const parentPath = path.slice(0, depth);
             const siblings = atPath(root, parentPath);
             const index = path[depth];
             if (Array.isArray(siblings) && typeof index === 'number') {
                 const state = siblings[index];
-                if (edited && !ownerFound && state && isAnyListState(state)
-                    && (depth < path.length - 1 || component.i !== undefined)) {
-                    ownerFound = true;
-                    if (layout || state.meta.loose) {
-                        edited.add(state);
-                        add(siblings, index, parentPath);
-                    }
-                    if (!layout)
-                        break;
+                // A removal can leave an unrelated list at the deleted index.
+                // Only ascend through [list, 'children', item, 'children'].
+                // A quote or another intervening container starts a new tree.
+                if (edited && state && isAnyListState(state)
+                    && (depth < path.length - 1 || component.i !== undefined || component.d !== undefined)
+                    && (!owner || owner.parentPath.length === depth + 4)) {
+                    owner = { siblings, index, parentPath };
                 }
                 if (layout) {
                     for (const offset of [-1, 0, 1])
@@ -91,6 +141,8 @@ function collectCandidates(previous: readonly TState[], root: readonly TState[],
                 }
             }
         }
+        if (owner && edited)
+            collectConnectedLists(owner, candidates, edited);
         if (layout && (typeof component.i === 'object' || component.d !== undefined))
             subtree(atPath(root, path), path);
     });
@@ -116,22 +168,11 @@ export function listLoosenessOperations(previous: readonly TState[], root: reado
     const edited = options.githubFormatting ? new Set<TState>() : undefined;
     for (const location of collectCandidates(previous, root, op, edited)) {
         const { siblings, parentPath } = location;
-        const list = siblings[location.index] as TList;
+        const list = siblings[location.index];
         if (visited.has(list))
             continue;
-        const marker = markdownListMarker(list);
-        const matches = (index: number) => {
-            const state = siblings[index];
-            return state && isAnyListState(state) && markdownListMarker(state) === marker;
-        };
-        let start = location.index;
-        let end = start + 1;
-        while (matches(start - 1)) start--;
-        while (matches(end)) end++;
-        const group = siblings.slice(start, end) as TList[];
+        const { start, group } = listGroup(location);
         group.forEach(state => visited.add(state));
-        // Bullet/task runs with the same marker are one Markdown list, so
-        // looseness must agree across every internal run of that list.
         const compact = edited && group.some(state => edited.has(state));
         const authored = !compact && group.some(state => state.meta.loose && !state.meta.autoLoose);
         const loose = authored || group.some(state => needsLoose(state, options));

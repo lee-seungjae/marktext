@@ -398,11 +398,11 @@ describe('compact lists in GitHub documents', () => {
         ['- [x] a\n\n- [ ] b\n', '- [x] 수정\n- [ ] b\n'],
         ['- a\n\n- [ ] b\n\n- c\n', '- 수정\n- [ ] b\n- c\n'],
         ['> - a\n>\n> - b\n', '> - 수정\n> - b\n'],
-        ['- a\n\n  - b\n\n  - c\n\n- d\n', '- 수정\n  - b\n\n  - c\n- d\n'],
+        ['- a\n\n  - b\n\n  - c\n\n- d\n', '- 수정\n  - b\n  - c\n- d\n'],
         ['- a\n\n- b\n\n# title\n\n* c\n\n* d\n', '- 수정\n- b\n\n# title\n\n* c\n\n* d\n'],
         ['- a\n\n  second\n\n- b\n', '- 수정\n\n  second\n\n- b\n'],
         ['- a\n\n  3. third\n\n- b\n', '- 수정\n\n  3. third\n\n- b\n'],
-    ])('only compacts edited items when the structure permits it: %s', (source, expected) => {
+    ])('compacts connected lists when the structure permits it: %s', (source, expected) => {
         const muya = open(source);
         expect(muya.getMarkdown(true)).toBe(source);
         muya.editor.scrollPage!.firstContentInDescendant()!.text = '수정';
@@ -413,6 +413,76 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(source);
         muya.redo();
         expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it.each([
+        [0],
+        [0, 'children', 0, 'children', 1],
+        [0, 'children', 0, 'children', 1, 'children', 0, 'children', 1],
+        [0, 'children', 1, 'children', 1],
+    ].map(path => ({ path })))('compacts all branches from $path, including tight leaves', ({ path }) => {
+        const source = '- a\n\n  1. b\n     - c\n     - d\n  2. e\n\n- f\n\n  - g\n\n  - h\n';
+        const unrelated = '\n* separate\n\n* list\n';
+        const muya = open(source + unrelated);
+        const leaf = parentAt(muya, path).firstContentInDescendant()!;
+        const expected = source.replaceAll('\n\n', '\n').replace(leaf.text, '수정') + unrelated;
+        leaf.text = '수정';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.domNode.querySelectorAll('.mu-tight-list')).toHaveLength(4);
+        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source + unrelated);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it('compacts sibling branches across mixed runs on a nested checkbox edit', () => {
+        const raw = '- a\n\n  - [ ] b\n  - [x] c\n\n- [ ] d\n\n  - e\n\n  - f\n\n- g\n';
+        const muya = open(raw);
+        const checkbox = parentAt(muya, [0, 'children', 0, 'children', 1, 'children', 0]).attachments.head as TaskListCheckbox;
+        checkbox.update(true, ChangeSource.User);
+        muya.flush();
+        const expected = raw.replaceAll('\n\n', '\n').replace('[ ] b', '[x] b');
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(raw);
+    });
+
+    it('retains required looseness in one branch while compacting the others', () => {
+        const raw = '- a\n\n  - b\n\n    paragraph\n\n  - c\n\n- d\n\n  - e\n\n  - f\n';
+        const muya = open(raw);
+        parentAt(muya, [0, 'children', 1, 'children', 1]).firstContentInDescendant()!.text = '수정';
+        muya.flush();
+        const expected = '- a\n  - b\n\n    paragraph\n\n  - c\n- d\n  - 수정\n  - f\n';
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(raw);
+    });
+
+    it('keeps a list inside a separate quote independent of its containing list', () => {
+        const raw = '- a\n\n  > - b\n  >\n  > - c\n\n- d\n';
+        const muya = open(raw);
+        parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!.text = '수정';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- a\n\n  > - 수정\n  > - c\n\n- d\n');
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(raw);
+    });
+
+    it('follows the surviving list when Backspace lifts the first item and its children', () => {
+        const raw = '- first\n\n  3. nested\n\n- second\n\n  - a\n\n  - b\n\n- third\n';
+        const muya = open(raw);
+        const first = muya.editor.scrollPage!.firstContentInDescendant()!;
+        first.setCursor(0, 0, true);
+        first.backspaceHandler(new KeyboardEvent('keydown', { key: 'Backspace' }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('first\n\n3. nested\n- second\n  - a\n  - b\n- third\n');
+        expect(muya.domNode.querySelectorAll('.mu-tight-list')).toHaveLength(3);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(raw);
     });
 
     it('compacts mixed runs when the task checkbox changes', () => {

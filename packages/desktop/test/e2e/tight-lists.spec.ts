@@ -24,12 +24,12 @@ test('new lists stay tight even with an old Loose preference', async() => {
   }
 })
 
-test('only the edited nested list becomes tight across save, undo and redo', async() => {
-  const raw = '- 하나\n\n  - 둘\n\n  - 셋\n\n- 넷\n\n  - 다섯\n\n  - 여섯\n\n끝\n'
+test('the entire connected list becomes tight across save, undo and redo', async() => {
+  const raw = '- 하나\n\n  - 둘\n\n  - 셋\n\n- 넷\n\n  - 다섯\n\n  - 여섯\n\n끝\n\n- 별도\n\n- 유지\n'
   const { app, page, filePath } = await launchWithMarkdown(raw)
   try {
     const lists = page.locator('.mu-container ul')
-    await expect(lists).toHaveCount(3)
+    await expect(lists).toHaveCount(4)
     const save = async(markdown: string, tight: number) => {
       await expect(page.locator('.mu-container ul.mu-tight-list')).toHaveCount(tight)
       await clickMenuById(app, 'fileSaveMenuItem')
@@ -46,12 +46,12 @@ test('only the edited nested list becomes tight across save, undo and redo', asy
       document.dispatchEvent(new Event('selectionchange'))
     })
     await page.keyboard.insertText('!')
-    const expected = raw.replace('둘\n\n', '둘!\n')
-    await save(expected, 1)
+    const expected = '- 하나\n  - 둘!\n  - 셋\n- 넷\n  - 다섯\n  - 여섯\n\n끝\n\n- 별도\n\n- 유지\n'
+    await save(expected, 3)
     await clickMenuById(app, 'undoMenuItem')
     await save(raw, 0)
     await clickMenuById(app, 'redoMenuItem')
-    await save(expected, 1)
+    await save(expected, 3)
     await setSourceMarkdown(page, app, raw.replace('끝', '새 문서'))
     await save(raw.replace('끝', '새 문서'), 0)
   } finally {

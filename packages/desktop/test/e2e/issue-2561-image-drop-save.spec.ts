@@ -19,7 +19,7 @@ const markdown = (page: Page): Promise<string> =>
     const content = document.querySelector('.editor-component .mu-content') as HTMLElement & {
       __MUYA_BLOCK__: { muya: Muya }
     }
-    return content.__MUYA_BLOCK__.muya.getMarkdown()
+    return content.__MUYA_BLOCK__.muya.getMarkdown(true)
   })
 
 const dropImage = async(page: Page, pathname: string): Promise<void> => {
@@ -82,6 +82,7 @@ for (const outcome of ['prompt-cancel', 'native-cancel', 'saved', 'failed', 'cop
       await waitForEditor(page)
       await typeIntoEditor(page, 'Draft')
       const original = await markdown(page)
+      expect(original).toBe('Draft')
       await app.evaluate(
         ({ dialog }, { outcome, document, blocked }) => {
           dialog.showSaveDialog = async() => ({

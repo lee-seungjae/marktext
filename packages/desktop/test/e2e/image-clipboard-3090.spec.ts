@@ -203,7 +203,7 @@ test.describe('image clipboard interoperability (#3090)', () => {
     })
   }
 
-  test('external clipboard image and text still use the image insertion preferences', async() => {
+  test('external clipboard image and text save the bitmap under a unique local name', async() => {
     await app.evaluate(({ clipboard, ClipboardItem, nativeImage }, pathname) => {
       const image = nativeImage.createFromPath(pathname)
       return clipboard.write([new ClipboardItem({
@@ -213,7 +213,11 @@ test.describe('image clipboard interoperability (#3090)', () => {
     }, join(fixture, 'source/assets/source.png'))
     await page.locator('.mu-paragraph-content').filter({ hasText: 'target' }).click()
     await page.keyboard.press(`${modifier}+v`)
-    await expect.poll(() => markdown(page)).toMatch(/!\[\]\(assets\/[0-9a-f]{40}\.png\)/)
+    const link = /!\[\]\((assets\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.png)\)/
+    await expect.poll(() => markdown(page)).toMatch(link)
+    const asset = (await markdown(page)).match(link)?.[1]
+    if (!asset) throw new Error('Missing bitmap link')
+    expect(readFileSync(join(fixture, 'source', asset)).subarray(1, 4).toString()).toBe('PNG')
     expect(await markdown(page)).not.toContain('external label')
   })
 

@@ -2,12 +2,12 @@ import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import { launchWithMarkdown, setSourceMarkdown } from './helpers'
 
-test.describe('Strong emphasis with CJK boundaries (#4307)', () => {
+test.describe('Opt-in strong emphasis with CJK boundaries (#4307)', () => {
   let app: ElectronApplication
   let page: Page
 
   test.beforeAll(async() => {
-    const launched = await launchWithMarkdown('seed paragraph.\n')
+    const launched = await launchWithMarkdown('seed paragraph.\n', { preferences: { cjkEmphasis: true } })
     app = launched.app
     page = launched.page
   })

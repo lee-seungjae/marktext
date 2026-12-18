@@ -40,7 +40,8 @@ beforeEach(() => {
   if (skipOnWindows) return
   // No shell, nothing on PATH, no override: each case opts into one difference.
   process.env.SHELL = '/usr/sbin/nologin'
-  process.env.PATH = '/usr/bin:/bin'
+  // /usr/bin may contain a real Pandoc on the test host.
+  process.env.PATH = tmpDir
   process.env.HOME = tmpDir
   delete process.env.MARKTEXT_PANDOC
   setPlatform('freebsd')
@@ -62,13 +63,13 @@ afterAll(async() => {
 
 describe.skipIf(skipOnWindows)('pandoc discovery (#2751)', () => {
   it('remembers a hit, so one export does not resolve three times', async() => {
-    process.env.PATH = `${binDir}:/usr/bin:/bin`
+    process.env.PATH = binDir
 
     const pandoc = await loadPandoc()
     await expect(pandoc.exists()).resolves.toBe(true)
 
     // Out of reach now — only a remembered answer can still say yes.
-    process.env.PATH = '/usr/bin:/bin'
+    process.env.PATH = tmpDir
     await expect(pandoc.exists()).resolves.toBe(true)
   })
 
@@ -76,13 +77,14 @@ describe.skipIf(skipOnWindows)('pandoc discovery (#2751)', () => {
     const pandoc = await loadPandoc()
     await expect(pandoc.exists()).resolves.toBe(false)
 
-    process.env.PATH = `${binDir}:/usr/bin:/bin`
+    process.env.PATH = binDir
     await expect(pandoc.exists()).resolves.toBe(true)
   })
 
   it('finds a pandoc only the login shell knows about', async() => {
     process.env.SHELL = await writeFakeShell(
       path.join(tmpDir, 'login-shell'),
+      // The fake login shell needs printenv to report its PATH.
       `${binDir}:/usr/bin:/bin`
     )
 
@@ -101,7 +103,7 @@ describe.skipIf(skipOnWindows)('pandoc discovery (#2751)', () => {
     const notExecutable = path.join(tmpDir, 'pandoc-not-a-binary')
     await fs.writeFile(notExecutable, 'text\n', { mode: 0o644 })
     process.env.MARKTEXT_PANDOC = notExecutable
-    process.env.PATH = `${binDir}:/usr/bin:/bin`
+    process.env.PATH = binDir
 
     const pandoc = await loadPandoc()
     await expect(pandoc.exists()).resolves.toBe(false)

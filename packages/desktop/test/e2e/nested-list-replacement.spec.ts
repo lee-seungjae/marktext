@@ -53,7 +53,9 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'ca
         await session.detach()
       } else if (mode === 'refill') {
         await press('Backspace')
-        await expect(page.locator('.mu-container ul').first()).not.toHaveClass(/mu-tight-list/)
+        await expect(page.locator('.mu-container ul.mu-tight-list')).toHaveCount(2)
+        await clickMenuById(app, 'fileSaveMenuItem')
+        await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(source.replace('다섯', '&nbsp;'))
         await page.keyboard.insertText('다섯')
       } else {
         if (mode === 'copy') {

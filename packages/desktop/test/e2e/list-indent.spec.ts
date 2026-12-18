@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from 'playwright'
 import {
+  clickMenuById,
   launchWithMarkdown,
   setSourceMarkdown,
   getMarkdownContent
@@ -183,4 +185,41 @@ test.describe('List Tab/Shift-Tab nesting (items 30, 42)', () => {
     const md = (await getMarkdownContent(page, app)).replace(/\n+$/, '')
     expect(md).toBe('1. alpha\n   1. beta')
   })
+})
+
+test('Tab keeps a new empty child tight before typing, including after save', async() => {
+  const raw = '- 하나\n  - 둘\n- 셋\n'
+  const { app, page, filePath } = await launchWithMarkdown(raw)
+  const save = async(expected: string) => {
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+  }
+  try {
+    await placeCaretAtContentStart(page, 2)
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    const lists = page.locator('.mu-container ul.mu-tight-list')
+    await expect(lists).toHaveCount(3)
+    const blank = raw + '  - &nbsp;\n'
+    await save(blank)
+    await clickMenuById(app, 'undoMenuItem')
+    await expect(lists).toHaveCount(2)
+    await clickMenuById(app, 'redoMenuItem')
+    await expect(lists).toHaveCount(3)
+    await page.keyboard.press('Shift+Tab')
+    await expect(lists).toHaveCount(2)
+    await page.keyboard.press('Tab')
+    await expect(lists).toHaveCount(3)
+    await page.keyboard.insertText('넷')
+    await expect(lists).toHaveCount(3)
+    await save(raw + '  - 넷\n')
+    await setSourceMarkdown(page, app, blank)
+    await expect(lists).toHaveCount(3)
+    await placeCaretAtContentStart(page, 3)
+    await page.keyboard.insertText('다시')
+    await save(raw + '  - 다시\n')
+  } finally {
+    await app.close()
+  }
 })

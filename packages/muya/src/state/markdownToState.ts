@@ -16,6 +16,19 @@ import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
 import { BLANK_PARAGRAPH, normalizeParagraphBreaks } from './paragraphBreaks';
+import { isAnyListState } from './types';
+
+// Only a first nested marker following a paragraph needs a placeholder
+// to stay tight. Keep explicit entities in other list items intact.
+function restoreBlankNestedLabel(blocks: TState[]) {
+    for (const [index, block] of blocks.entries()) {
+        if (!isAnyListState(block) || block.name === 'task-list' || blocks[index - 1]?.name !== 'paragraph')
+            continue;
+        const label = block.children[0]?.children;
+        if (label?.length === 1 && label[0].name === 'paragraph' && label[0].text === BLANK_PARAGRAPH)
+            label[0].text = '';
+    }
+}
 
 const debug = logger('import markdown: ');
 
@@ -116,6 +129,11 @@ export class MarkdownToState {
                 const children = parentList[0];
                 if (this._options.githubParagraphBreaks && children.length > 1) {
                     const blanks = token.tokenType === 'blockquote' ? children : token.tokenType === 'list-item' ? children.slice(0, -1) : [];
+                    if (token.tokenType === 'list-item') {
+                        const list = parentList[2].at(-1);
+                        if (list && isAnyListState(list) && !list.meta.loose)
+                            restoreBlankNestedLabel(children);
+                    }
                     for (const child of blanks) {
                         if (child.name === 'paragraph' && child.text === BLANK_PARAGRAPH)
                             child.text = '';

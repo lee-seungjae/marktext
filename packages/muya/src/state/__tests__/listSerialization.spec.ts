@@ -799,6 +799,27 @@ describe('github list boundaries', () => {
         expect(parse(markdown)).toEqual(states);
     });
 
+    it.each([
+        '- 하나\n  - 둘\n- 셋\n  - &nbsp;\n',
+        '- 하나\n  - 둘\n- 셋\n  - &nbsp;\n  - 다음\n',
+        '1. 하나\n   1. 둘\n2. 셋\n   1. &nbsp;\n',
+        '- [ ] 하나\n  - 둘\n- [x] 셋\n  - &nbsp;\n',
+    ])('round-trips the first blank child of a tight item: %s', (source) => {
+        const parse = (text: string) => new MarkdownToState(options).generate(text);
+        const states = parse(source.replace('&nbsp;', '넷'));
+        const parent = states[0] as IBulletListState;
+        const child = parent.children[1].children[1] as IBulletListState;
+        const label = child.children[0].children[0];
+        if (label.name !== 'paragraph')
+            throw new Error('Expected a paragraph');
+        label.text = '';
+        expect(new ExportMarkdown(options).generate(states)).toBe(source);
+        expect(label.text).toBe('');
+        expect(parse(source)).toEqual(states);
+        label.text = '넷';
+        expect(new ExportMarkdown(options).generate(states)).toBe(source.replace('&nbsp;', '넷'));
+    });
+
     it('preserves leading and trailing empty paragraphs of a quote', () => {
         const input = '> &nbsp;\n>\n> body\n>\n> &nbsp;\n';
         const states = new MarkdownToState(options).generate(input);

@@ -136,6 +136,15 @@ export default class ExportMarkdown {
             }
 
             if (isAnyListState(state)) {
+                // A bare marker cannot interrupt a paragraph (CommonMark §5.2).
+                // Give only the first empty child a label in the exported copy,
+                // so Tab does not force a blank line throughout the parent list.
+                if (isTightItem && this._options.githubParagraphBreaks && previousState?.name === 'paragraph'
+                    && state.name !== 'task-list' && state.children[0]?.children.length === 1
+                    && isEmptyParagraphState(state.children[0].children[0])) {
+                    const [first, ...rest] = state.children;
+                    state = { ...state, children: [{ ...first, children: first.children.map(withBlankParagraph) }, ...rest] };
+                }
                 const needsParagraphSeparator = previousState?.name === 'paragraph'
                     && previousState.text.trim() !== '' && this._listNeedsParagraphSeparator(state);
                 const followsTightList = previousState !== undefined

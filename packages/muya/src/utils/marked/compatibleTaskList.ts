@@ -166,6 +166,12 @@ function splitIntoRuns(
         }
     }
 
+    // Source preservation needs each run's own span, not a copy of the
+    // full mixed list for every switch between plain and task items.
+    if (runs.length > 1) {
+        for (const run of runs)
+            run.raw = run.items.map(item => item.raw).join('');
+    }
     return runs;
 }
 

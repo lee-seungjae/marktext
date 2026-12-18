@@ -508,6 +508,22 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(raw);
     });
 
+    it.each([
+        ['- parent\n\n  - child\n\n  - next\n\n- [ ] task\n\n- last\n', '- parent\n  - 수정\n  - next\n- [ ] task\n- last\n'],
+        ['1. parent\n\n   - child\n\n   - next\n\n2. [ ] task\n\n3. last\n', '1. parent\n   - 수정\n   - next\n2. [ ] task\n3. last\n'],
+    ])('preserves wrapped paragraphs on both sides of mixed runs in %s', (raw, compact) => {
+        const before = '첫째\n문단\n\n';
+        const after = '\n다른\n문단  \n끝\n';
+        const muya = open(before + raw + after);
+        parentAt(muya, [1, 'children', 0, 'children', 1]).firstContentInDescendant()!.text = '수정';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(before + compact + after);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(before + raw + after);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(before + compact + after);
+    });
+
     it('compacts mixed runs when the task checkbox changes', () => {
         const muya = open('- a\n\n- [ ] b\n\n- c\n');
         const checkbox = parentAt(muya, [1, 'children', 0]).attachments.head as TaskListCheckbox;

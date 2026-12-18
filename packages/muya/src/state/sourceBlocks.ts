@@ -3,9 +3,16 @@ import type { TState } from './types';
 import { remapSentinels } from '../selection/offsetCursor';
 import { lexBlock } from '../utils/marked';
 import StateToMarkdown from './stateToMarkdown';
-import { isAnyListState, isEmptyParagraphState } from './types';
+import { isAnyListState, isEmptyParagraphState, markdownListMarker } from './types';
 
 export type PendingEnd = 'paragraph' | 'line';
+
+// Restoring a blank between compacted runs reopens the entire list as loose.
+function isTightContinuation(previous: TState, state: TState) {
+    return isAnyListState(previous) && isAnyListState(state)
+        && !previous.meta.loose && !state.meta.loose
+        && markdownListMarker(previous) === markdownListMarker(state);
+}
 
 function trailingBlanks(states: readonly TState[]) {
     let count = 0;
@@ -90,11 +97,12 @@ export class SourceBlocks {
             // Keep the writer's separators at changed boundaries (lists can merge).
             const gap = chunk.startsWith('\n') && chunk.length > 1 ? '\n' : '';
             const adjacent = unchanged && (i === 0 ? j === 0 : keys[i - 1] === this._keys[j - 1]);
-            const separated = sameLength && j === i && this._gaps[j].includes('\n\n');
+            const state = states[i];
+            const separated = sameLength && j === i && this._gaps[j].includes('\n\n')
+                && !(i > 0 && isTightContinuation(states[i - 1], state));
             const prefix = adjacent || separated ? this._gaps[j] : i === 0 ? '' : `\n${gap}`;
             let body = chunk.slice(gap.length).replace(/\n$/, '');
             const afterList = i > 0 && isAnyListState(states[i - 1]);
-            const state = states[i];
             const needsFence = afterList && state.name === 'code-block' && state.meta.type === 'indented';
             if (unchanged && !needsFence && !chunk.includes('<!-- -->'))
                 body = unmarked ? remapSentinels(body, this._raw[j]) : this._raw[j];

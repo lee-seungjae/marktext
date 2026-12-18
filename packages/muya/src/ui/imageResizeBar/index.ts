@@ -128,17 +128,19 @@ export class ImageResizeBar {
             return;
         }
         const rect = this._reference!.getBoundingClientRect();
+        // Keep a clickable center when the two 10px handles would cover a small image.
+        const outset = Math.max(0, 2 * CIRCLE_RADIO - rect.width / 2);
         VERTICAL_BAR.forEach((c) => {
             const bar: HTMLDivElement = this._container.querySelector(`.${c}`)!;
 
             switch (c) {
                 case 'left':
-                    bar.style.left = `${rect.left - CIRCLE_RADIO}px`;
+                    bar.style.left = `${rect.left - CIRCLE_RADIO - outset}px`;
                     bar.style.top = `${rect.top + rect.height / 2 - BAR_HEIGHT / 2}px`;
                     break;
 
                 case 'right':
-                    bar.style.left = `${rect.left + rect.width - CIRCLE_RADIO}px`;
+                    bar.style.left = `${rect.left + rect.width - CIRCLE_RADIO + outset}px`;
                     bar.style.top = `${rect.top + rect.height / 2 - BAR_HEIGHT / 2}px`;
                     break;
             }

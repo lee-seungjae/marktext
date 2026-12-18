@@ -66,6 +66,25 @@ afterEach(() => {
     document.querySelectorAll('.mu-transformer').forEach(el => el.remove());
 });
 
+describe('image resize handle placement', () => {
+    it.each([1, 10, 20, 100])('leaves the center of a %ipx image clickable', (width) => {
+        vi.useFakeTimers();
+        const eventCenter = setup();
+        const reference = imageContainer();
+        reference.getBoundingClientRect = () => new DOMRect(50, 0, width, 10);
+        selectImage(eventCenter, { block: {}, reference, imageInfo: {} });
+        vi.runAllTimers();
+        const left = document.querySelector<HTMLElement>('.mu-transformer .bar.left')!;
+        const right = document.querySelector<HTMLElement>('.mu-transformer .bar.right')!;
+        expect(Number.parseFloat(left.style.left) + 10).toBeLessThan(50 + width / 2);
+        expect(Number.parseFloat(right.style.left)).toBeGreaterThan(50 + width / 2);
+        if (width >= 20) {
+            expect(left.style.left).toBe('45px');
+            expect(right.style.left).toBe(`${45 + width}px`);
+        }
+    });
+});
+
 describe('image resize bar after its image is removed', () => {
     it('removes handles when the selection is cleared (#5216)', () => {
         vi.useFakeTimers();

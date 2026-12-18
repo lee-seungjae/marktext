@@ -271,3 +271,27 @@ test('Enter out of a fifth-level empty item keeps following branches tight', asy
     await app.close()
   }
 })
+
+test('Tab and paste in the gap between two lists does not reattach text to the preceding list', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- 앞\n- 뒤\n')
+  const save = async(expected: string) => {
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+  }
+  try {
+    await placeCaretAtContentStart(page, 0)
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await save('- 앞\n\n&nbsp;\n\n- 뒤\n')
+    await app.evaluate(({ clipboard }) => clipboard.writeText('붙임'))
+    await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+v')
+    await expect(page.locator('.mu-container ul.mu-tight-list')).toHaveCount(2)
+    await save('- 앞\n\n```\n붙임\n```\n\n- 뒤\n')
+    await clickMenuById(app, 'undoMenuItem')
+    await save('- 앞\n\n&nbsp;\n\n- 뒤\n')
+  } finally {
+    await app.close()
+  }
+})

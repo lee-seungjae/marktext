@@ -155,6 +155,16 @@ describe('paste — same-type list merges into the enclosing list (A5, muyajs pa
 });
 
 describe('github list paste', () => {
+    it('keeps text pasted after Tab between two lists outside both lists', async () => {
+        const muya = bootMuya('- 앞\n\n&nbsp;\n\n- 뒤\n', true);
+        const gap = contentBlocks(muya)[1];
+        gap.text = '    ';
+        muya.flush();
+        const saved = await paste(muya, gap, 4, 4, '붙임');
+        expect(saved).toBe('- 앞\n\n```\n붙임\n```\n\n- 뒤\n');
+        expect(muya.getState().map(block => block.name)).toEqual(['bullet-list', 'code-block', 'bullet-list']);
+    });
+
     it('keeps pasted numbers nested when inserted before the first character of a task', async () => {
         const raw = '- [x] parent\n\n- [ ] next\n';
         const muya = bootMuya(raw, true);

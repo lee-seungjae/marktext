@@ -8,6 +8,7 @@ import type { IClipboardImage } from './image';
 import type Clipboard from './index';
 import CodeBlockContent from '../block/content/codeBlockContent';
 import LangInputContent from '../block/content/langInputContent';
+import { convertIndentedParagraphs } from '../block/paragraphIndentation';
 import { ScrollPage } from '../block/scrollPage';
 import { parseInline } from '../inline/parser/lexer';
 import { atxHeadingBody, splitAtxHeading } from '../state/headings';
@@ -192,6 +193,14 @@ function pasteInlineMerge(
         anchorBlock.update();
         const offset = head.length + mergeText.length;
         anchorBlock.setCursor(offset, offset, true);
+        // Pasting after a leading Tab must convert indentation just like typing.
+        // Otherwise GitHub can absorb the new line into the preceding list.
+        if (muya.options.githubFormatting && anchorBlock.blockName === 'paragraph.content'
+            && /^(?: {4}| {0,3}\t)/.test(head)) {
+            const cursor = anchorBlock.getCursor();
+            if (cursor)
+                convertIndentedParagraphs([anchorBlock], cursor);
+        }
 
         return;
     }

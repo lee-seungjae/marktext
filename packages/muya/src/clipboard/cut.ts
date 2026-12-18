@@ -6,6 +6,7 @@ import type TableBodyCell from '../block/gfm/table/cell';
 import type { Nullable } from '../types';
 import type Clipboard from './index';
 import Format from '../block/base/format';
+import ListBlock from '../block/base/list';
 import CodeBlockContent from '../block/content/codeBlockContent';
 import LangInputContent from '../block/content/langInputContent';
 import TableCellContent from '../block/content/tableCell';
@@ -13,6 +14,7 @@ import { moveItemTail } from '../block/joinParagraphs';
 import { ScrollPage } from '../block/scrollPage';
 import { CLASS_NAMES } from '../config';
 import { SelectionDirection } from '../selection/types';
+import { isAnyListState, markdownListMarker } from '../state/types';
 import { ChangeSource } from '../types';
 import { getBlock } from '../utils/dom';
 
@@ -135,8 +137,37 @@ function prunePrecedingWithinBranch(branch: TreeNode, node: TreeNode): void {
     }
 }
 
+// A surviving sibling at the end of a cut does not imply that the labels
+// above it survived. Remove the selected prefixes all the way to the branch
+// boundary before lifting children, so they cannot be removed a second time.
+function pruneSelectedListParents(branch: TreeNode, survivor: Parent) {
+    const nested: ListBlock[] = [];
+    for (let node: Nullable<Parent> = survivor; node && node !== branch; node = node.parent) {
+        if (node instanceof ListBlock && node.parent?.parent instanceof ListBlock)
+            nested.push(node);
+    }
+    prunePrecedingWithinBranch(branch, survivor);
+    for (const list of nested) {
+        const owner = list.parent!;
+        const outer = owner.parent!;
+        const innerState = list.getState();
+        const outerState = outer.getState();
+        if (!list.next && innerState.name === outerState.name && isAnyListState(innerState)
+            && isAnyListState(outerState) && markdownListMarker(innerState) === markdownListMarker(outerState)) {
+            while (list.firstChild)
+                list.firstChild.insertInto(outer, owner);
+            owner.remove();
+        }
+        else {
+            // Keep the container for a different marker type or trailing blocks.
+            const label = ScrollPage.loadBlock('paragraph').create(list.muya, { name: 'paragraph', text: '' });
+            owner.insertBefore(label, list);
+        }
+    }
+}
+
 // Remove the end branch's selected prefix while preserving its later siblings.
-function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode): void {
+function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode, joinParagraphs: boolean): void {
     // The inner nodes of a code, math, html, diagram or front matter block
     // share the block's json path, so walking up through them would remove
     // that json node once per level, taking the siblings after it too
@@ -146,8 +177,11 @@ function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode): void {
         removePrecedingSiblings(onPath);
         const parent = onPath.parent;
         onPath.remove();
-        if (parent.children.length > 0)
+        if (parent.children.length > 0) {
+            if (joinParagraphs && (afterBranch instanceof ListBlock || afterBranch.parent instanceof ListBlock))
+                pruneSelectedListParents(afterBranch, parent);
             return;
+        }
 
         onPath = parent;
     }
@@ -251,7 +285,7 @@ function removeSpan(before: TreeNode, end: TreeNode, removeEnd: boolean, joinPar
         return;
     }
 
-    pruneAfterBranch(endBranch, end);
+    pruneAfterBranch(endBranch, end, joinParagraphs);
 }
 
 function selectedTableCells(

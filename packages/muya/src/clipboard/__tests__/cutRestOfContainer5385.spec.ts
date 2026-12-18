@@ -84,6 +84,18 @@ function expectDocument(muya: Muya, markdown: string): void {
 const paragraph = (muya: Muya, text: string) => findContent(muya, 'paragraph.content', text);
 
 describe('cross-block cut starting inside a list or quote (#5385)', () => {
+    it.each([
+        ['- A\n- B\n  - C\n  - D\n    - child\n- E\n', '- AC\n- D\n  - child\n- E\n'],
+        ['- A\n  - B\n    - C\n    - D\n  - E\n- F\n', '- AC\n  - D\n  - E\n- F\n'],
+        ['- A\n- B\n  - X\n  - Y\n    - C\n    - D\n  - E\n- F\n', '- AC\n- D\n- E\n- F\n'],
+        ['1. A\n2. B\n   1. C\n   2. D\n3. E\n', '1. AC\n2. D\n3. E\n'],
+        ['- [ ] A\n- [x] B\n  - [ ] C\n  - [x] D\n- [ ] E\n', '- [ ] AC\n- [x] D\n- [ ] E\n'],
+    ])('removes selected ancestor labels even when later children survive: %s', (source, expected) => {
+        const muya = bootMuya(source);
+        cut(muya, paragraph(muya, 'A'), 1, paragraph(muya, 'C'), 0);
+        expectDocument(muya, expected);
+    });
+
     it('removes the rest of the list when the cut ends after it', () => {
         const muya = bootMuya('- a\n- b\n- c\n\ntail\n');
 

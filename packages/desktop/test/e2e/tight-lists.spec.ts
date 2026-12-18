@@ -79,6 +79,7 @@ test('pasted nested lists compact while a separate paragraph stays separate', as
 
 for (const scenario of [
   { label: 'parent through child', markdown: '- A\n  - B\n    - C\n    - D\n  - E\n- F\n', first: 0, last: 1 },
+  { label: 'selected parent with surviving descendants', markdown: '- A\n- B\n  - C\n  - D\n    - E\n- F\n', first: 0, last: 2 },
   { label: 'child through uncle', markdown: '- A\n- B\n  - C\n  - D\n- E\n', first: 3, last: 4 },
   { label: 'nested tasks', markdown: '- [x] A\n  - [ ] B\n  - [x] C\n- [ ] D\n', first: 2, last: 3 },
   { label: 'nested numbers', markdown: '1. A\n   1. B\n   2. C\n2. D\n', first: 0, last: 1 }
@@ -108,7 +109,12 @@ for (const scenario of [
         await page.keyboard.press(mod + (cut ? '+x' : '+c'))
         await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
           .toContain(expectedLabels[first])
-        if (cut) await expect(paragraphs).not.toHaveText(expectedLabels)
+        if (cut) {
+          // Pasting at the cut location can restore the original tree even
+          // when the cut incorrectly left selected ancestors behind.
+          const remaining = expectedLabels.slice(0, first).concat(expectedLabels.slice(last + 1))
+          await expect.poll(async() => (await paragraphs.allTextContents()).filter(Boolean)).toEqual(remaining)
+        }
         await page.keyboard.press(mod + '+v')
         await expect.poll(() => page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true)
         await expect(paragraphs).toHaveText(expectedLabels)

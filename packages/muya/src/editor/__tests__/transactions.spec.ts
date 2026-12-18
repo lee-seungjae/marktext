@@ -420,3 +420,20 @@ describe('completed edit transactions', () => {
         expect(change).not.toHaveBeenCalled();
     });
 });
+
+describe('temporary list separators', () => {
+    it.each([false, true])('restores authored spacing after refilling the first child (loose %s)', (loose) => {
+        const muya = boot(loose ? '- P\n\n  - a\n  - b\n\n- Q\n' : '- P\n  - a\n  - b\n- Q\n');
+        const before = muya.getState();
+        const child = muya.editor.scrollPage!.firstContentInDescendant()!.nextContentInContext()!;
+        muya.transact(() => {
+            child.text = '';
+        });
+        expectConsistent(muya, true);
+        muya.transact(() => {
+            child.text = 'a';
+        });
+        expectConsistent(muya, loose);
+        expect(muya.getState()).toEqual(before);
+    });
+});

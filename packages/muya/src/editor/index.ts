@@ -202,7 +202,10 @@ function drop(root: BlockNode, descent: JSONOpList, muya: Muya, snapshot: () => 
                 }
 
                 case 'meta':
-                    // Do nothing.
+                    if (cur?.setLoose && comp.i && typeof comp.i === 'object' && 'loose' in comp.i && typeof comp.i.loose === 'boolean') {
+                        cur.meta = { ...comp.i } as NonNullable<BlockNode>['meta'];
+                        cur.setLoose(comp.i.loose);
+                    }
                     break;
 
                 default:

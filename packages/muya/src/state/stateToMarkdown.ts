@@ -329,10 +329,7 @@ export default class ExportMarkdown {
             if (marker ? !/^1[.)]$/.test(marker) : start !== 1)
                 return true;
         }
-        if (state.name === 'task-list')
-            return false;
-        const first = state.children[0]?.children[0];
-        return !first || (first.name === 'paragraph' && first.text.trim() === '');
+        return startsWithEmptyItem(state);
     }
 
     private _serializeListItemBlock(
@@ -721,4 +718,11 @@ export default class ExportMarkdown {
             : indent + ' '.repeat(itemMarker.length);
         return { indent, newIndent, container, contentColumn };
     }
+}
+
+export function startsWithEmptyItem(state: IOrderListState | IBulletListState | ITaskListState): boolean {
+    if (state.name === 'task-list')
+        return false;
+    const first = state.children[0]?.children[0];
+    return !first || (first.name === 'paragraph' && first.text.trim() === '');
 }

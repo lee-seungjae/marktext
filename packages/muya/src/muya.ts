@@ -1599,6 +1599,7 @@ export class Muya {
             const newState = list.getState();
             if (!isAnyListState(newState))
                 continue;
+            delete newState.meta.autoLoose;
             newState.meta.loose = !state.meta.loose;
             const newBlock = ScrollPage.loadBlock(newState.name).create(this, newState);
             list.replaceWith(newBlock);

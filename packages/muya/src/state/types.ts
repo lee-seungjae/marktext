@@ -92,6 +92,7 @@ export interface IOrderListState {
     meta: {
         start: number;
         loose: boolean;
+        autoLoose?: true;
         delimiter: ListDelimiter;
         style?: ListStyle; // Absent means decimal.
         sourceMarkers?: string[]; // Original item markers for no-edit source round-trips.
@@ -104,6 +105,7 @@ export interface IBulletListState {
     meta: {
         marker: string; // "-" | "+" | "*";
         loose: boolean;
+        autoLoose?: true;
     };
     children: IListItemState[];
 }
@@ -146,6 +148,7 @@ export interface ITaskListMetaUnordered {
     ordered?: false;
     marker: string; // "-" | "+" | "*";
     loose: boolean;
+    autoLoose?: true;
 }
 
 export interface ITaskListMetaOrdered {
@@ -154,6 +157,7 @@ export interface ITaskListMetaOrdered {
     delimiter: ListDelimiter;
     style?: ListStyle; // Absent means decimal.
     loose: boolean;
+    autoLoose?: true;
     sourceMarkers?: string[]; // Original item markers for no-edit source round-trips.
 }
 

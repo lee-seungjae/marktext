@@ -1,10 +1,10 @@
-import type { JSONOp, JSONOpComponent, Path } from 'ot-json1';
+import type { Doc, JSONOp, JSONOpComponent, Path } from 'ot-json1';
 import type { IBulletListState, IOrderListState, ITaskListState, TState } from '../../state/types';
 import type { IMuyaOptions } from '../../types';
 import { type as json1, replaceOp } from 'ot-json1';
 import { MarkdownToState } from '../../state/markdownToState';
 import { stateAtPath as atPath } from '../../state/paths';
-import ExportMarkdown from '../../state/stateToMarkdown';
+import ExportMarkdown, { startsWithEmptyItem } from '../../state/stateToMarkdown';
 import { isAnyListState, markdownListMarker } from '../../state/types';
 
 type TList = IBulletListState | IOrderListState | ITaskListState;
@@ -85,11 +85,14 @@ function needsLoose(list: TList, options: IMuyaOptions): boolean {
         return false;
     // Use the actual export/import boundary rules, including nested lists and
     // enabled extensions, instead of maintaining a second list grammar here.
-    const markdown = new ExportMarkdown({ listIndentation: options.listIndentation, fancyLists: options.fancyLists }).generate([list]);
+    // Probe a tight serialization so separators from the last promotion
+    // cannot by themselves keep this list loose.
+    const tight = { ...list, meta: { ...list.meta, loose: false } } as TList;
+    const markdown = new ExportMarkdown({ listIndentation: options.listIndentation, fancyLists: options.fancyLists }).generate([tight]);
     return new MarkdownToState(options).generate(markdown).some(state => isAnyListState(state) && state.meta.loose);
 }
 
-/** Promote affected logical lists; authored loose spacing is never tightened. */
+/** Only undo spacing introduced by this rule, never authored spacing. */
 export function listLoosenessOperations(previous: readonly TState[], root: readonly TState[], op: JSONOp, options: IMuyaOptions) {
     let operation: JSONOp = null;
     const visited = new Set<TState>();
@@ -111,13 +114,23 @@ export function listLoosenessOperations(previous: readonly TState[], root: reado
         group.forEach(state => visited.add(state));
         // Bullet/task runs with the same marker are one Markdown list, so
         // looseness must agree across every internal run of that list.
-        if (!group.some(state => state.meta.loose || needsLoose(state, options)))
-            continue;
+        const authored = group.some(state => state.meta.loose && !state.meta.autoLoose);
+        const loose = authored || group.some(state => needsLoose(state, options));
+        // Extra paragraphs are authored structure. Only a separator for an
+        // empty first child is provisional until the child gets text.
+        const automatic = loose && !authored && group.some(list => list.children.some(item =>
+            item.children.some(child => isAnyListState(child) && startsWithEmptyItem(child)),
+        ));
         group.forEach((state, offset) => {
-            if (state.meta.loose)
+            if (state.meta.loose === loose && !!state.meta.autoLoose === automatic)
                 return;
-            const path = [...parentPath, start + offset];
-            operation = json1.compose(operation, replaceOp([...path, 'meta', 'loose'], false, true));
+            const path = [...parentPath, start + offset, 'meta'];
+            const meta = { ...state.meta, loose };
+            if (automatic)
+                meta.autoLoose = true;
+            else
+                delete meta.autoLoose;
+            operation = json1.compose(operation, replaceOp(path, state.meta as Doc, meta as Doc));
         });
     }
     return operation;

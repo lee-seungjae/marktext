@@ -47,7 +47,7 @@ afterEach(() => {
 function bootMuya(markdown: string, githubFormatting = false): Muya {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const muya = new MuyaClass(host, { markdown, githubFormatting } as ConstructorParameters<typeof MuyaClass>[1]);
+    const muya = new MuyaClass(host, { markdown, githubFormatting, githubParagraphBreaks: githubFormatting } as ConstructorParameters<typeof MuyaClass>[1]);
     muya.init();
     bootedHosts.push(muya.domNode);
     return muya;
@@ -155,6 +155,16 @@ describe('paste — same-type list merges into the enclosing list (A5, muyajs pa
 });
 
 describe('github list paste', () => {
+    it('keeps pasted numbers nested when inserted before the first character of a task', async () => {
+        const raw = '- [x] parent\n\n- [ ] next\n';
+        const muya = bootMuya(raw, true);
+        const expected = '- [x] &nbsp;\n  1. one\n  2. twoparent\n- [ ] next\n';
+        expect(await paste(muya, contentBlocks(muya)[0], 0, 0, '1. one\n2. two')).toBe(expected);
+        expect(muya.editor.jsonState.markdownToState(expected)).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(raw);
+    });
+
     it('omits an unselected ancestor in plain text and preserves the destination parent checkbox', () => {
         const source = '- [x] Parent\n  - [ ] A\n  - [x] B\n- [ ] C\n';
         const muya = bootMuya(source, true);

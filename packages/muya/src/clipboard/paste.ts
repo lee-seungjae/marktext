@@ -168,7 +168,10 @@ function finishPaste(muya: Muya, ctx: IPasteContext, remaining: TState[], tail: 
     }
     const sewOffset = sewTail(remaining, tail);
     const last = insertStatesAfter(muya, ctx.wrapperBlock, remaining);
-    if (removeEmptyOrigin)
+    // Without the label, the next block marker becomes checkbox text on reload.
+    const taskLabel = muya.options.githubFormatting && ctx.originWrapperBlock?.isFirstChild()
+        && ctx.originWrapperBlock.parent?.blockName === 'task-list-item';
+    if (removeEmptyOrigin && !taskLabel)
         removeEmptyOriginWrapper(ctx.originWrapperBlock);
     seatCursorAtSeam(last, sewOffset);
 }

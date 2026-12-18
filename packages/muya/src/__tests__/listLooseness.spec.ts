@@ -472,6 +472,29 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(raw);
     });
 
+    it('keeps the nested checklist under its own label when splitting an empty parent', () => {
+        const source = '- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
+        const muya = open(source);
+        const label = muya.editor.scrollPage!.firstContentInDescendant()!;
+        label.setCursor(0, 0, true);
+        label.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
+        muya.flush();
+        const expected = '- [x] \n- [ ] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('keeps an empty paragraph between two paragraphs of a list item', () => {
+        const muya = open('- a\n\n  b\n\n  c\n\n- d\n');
+        parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!.text = '';
+        muya.flush();
+        const expected = '- a\n\n  &nbsp;\n\n  c\n\n- d\n';
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+    });
+
     it('follows the surviving list when Backspace lifts the first item and its children', () => {
         const raw = '- first\n\n  3. nested\n\n- second\n\n  - a\n\n  - b\n\n- third\n';
         const muya = open(raw);

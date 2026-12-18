@@ -115,7 +115,7 @@ export class MarkdownToState {
             case 'block-end': {
                 const children = parentList[0];
                 if (this._options.githubParagraphBreaks && children.length > 1) {
-                    const blanks = token.tokenType === 'blockquote' ? children : token.tokenType === 'list-item' ? children.slice(0, 1) : [];
+                    const blanks = token.tokenType === 'blockquote' ? children : token.tokenType === 'list-item' ? children.slice(0, -1) : [];
                     for (const child of blanks) {
                         if (child.name === 'paragraph' && child.text === BLANK_PARAGRAPH)
                             child.text = '';

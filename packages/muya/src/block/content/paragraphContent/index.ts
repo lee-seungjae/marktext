@@ -18,7 +18,7 @@ import type Paragraph from '../../commonMark/paragraph';
 import { HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
 import { tokenEvents } from '../../../inline/model/traversal';
 import { parseInline } from '../../../inline/parser/lexer';
-import { isListItemState, isTaskListItemState } from '../../../state/types';
+import { isAnyListState, isListItemState, isTaskListItemState } from '../../../state/types';
 import { ChangeSource } from '../../../types';
 import { firstWordOfInfo, isKeyboardEvent, isLengthEven, parseFenceLine } from '../../../utils';
 import { createDiagramState, diagramTypeOfLang } from '../../../utils/diagram/fence';
@@ -508,6 +508,12 @@ class ParagraphContent extends Format {
                         newListItemState.children.push(node.getState());
                     node.remove();
                 });
+
+                // A checkbox followed directly by a list marker parses as literal
+                // text. Keep an editable label above the transferred sublist.
+                const first = newListItemState.children[0];
+                if (this.muya.options.githubFormatting && first && isAnyListState(first))
+                    newListItemState.children.unshift({ name: 'paragraph', text: '' });
 
                 const newListItem = ScrollPage.loadBlock(newListItemState.name).create(
                     this.muya,

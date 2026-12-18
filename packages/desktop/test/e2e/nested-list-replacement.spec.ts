@@ -5,7 +5,7 @@ import { clickMenuById, launchWithMarkdown } from './helpers'
 const source = '- A\n- B\n  - 다섯\n  - 여섯\n- D\n'
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 
-for (const mode of ['join', 'replace', 'paste', 'refill', 'copy'] as const) {
+for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'cancel'] as const) {
   test('nested list ' + mode, async() => {
     const { app, page, filePath } = await launchWithMarkdown(source)
     try {
@@ -38,6 +38,19 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy'] as const) {
       } else if (mode === 'replace') {
         await press('x')
         expected = source.replace('다섯\n  - 여섯', 'x')
+      } else if (mode === 'compose' || mode === 'cancel') {
+        const session = await page.context().newCDPSession(page)
+        const compose = (text: string) => session.send('Input.imeSetComposition', {
+          text, selectionStart: text.length, selectionEnd: text.length
+        })
+        for (const text of ['ㅎ', '하', '한']) await compose(text)
+        if (mode === 'compose') {
+          await session.send('Input.insertText', { text: '한' })
+          expected = source.replace('다섯\n  - 여섯', '한')
+        } else {
+          await compose('')
+        }
+        await session.detach()
       } else if (mode === 'refill') {
         await press('Backspace')
         await expect(page.locator('.mu-container ul').first()).not.toHaveClass(/mu-tight-list/)

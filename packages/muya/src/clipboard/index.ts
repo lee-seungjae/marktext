@@ -150,10 +150,7 @@ class Clipboard {
                 return;
 
             event.preventDefault();
-            this.cutHandler();
-
-            if (replacement)
-                insertTextAtCursor(this, replacement);
+            this.replaceSelectionWithText(replacement);
         };
 
         const pasteHandler = (event: Event) => {
@@ -176,6 +173,16 @@ class Clipboard {
 
     copyHandler(event: ClipboardEvent): void {
         writeClipboardData(this, event);
+    }
+
+    replaceSelectionWithText(text: string): void {
+        if (!this.muya.canMutate)
+            return;
+        this.muya.transact(() => {
+            cutSelection(this);
+            if (text)
+                insertTextAtCursor(this, text);
+        });
     }
 
     cutHandler(): void {

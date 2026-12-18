@@ -290,6 +290,7 @@ export class Editor {
     private _activeContentBlock: Nullable<Content> = null;
     private _inputSelection: Nullable<TSelectionState> | undefined;
     private _isComposing = false;
+    private _rangeComposition: { selection: TSelectionState; revision: number } | null = null;
 
     constructor(private _muya: Muya) {
         const state = _muya.options.json || _muya.options.markdown || '';
@@ -370,6 +371,18 @@ export class Editor {
         }, true);
 
         const eventHandler = (event: Event) => {
+            if (this._rangeComposition) {
+                if (event.type === 'compositionend') {
+                    const { selection, revision } = this._rangeComposition;
+                    this._rangeComposition = null;
+                    if (revision !== this.jsonState.revision || this._muya.isReadOnly)
+                        return;
+                    this._restoreSelection(selection);
+                    if (event instanceof CompositionEvent && event.data)
+                        this.clipboard.replaceSelectionWithText(event.data);
+                }
+                return;
+            }
             if (this._muya.isReadOnly)
                 return;
             if (!this._isContentEvent(event))
@@ -426,6 +439,15 @@ export class Editor {
             if (event.type === 'compositionstart') {
                 this._inputSelection = this.selection.getSelectionState();
                 this._isComposing = true;
+                const range = this.selection.getTextSelection();
+                if (this._inputSelection && range && !range.isSelectionInSameBlock
+                    && range.anchor.block.blockName === 'paragraph.content'
+                    && range.focus.block.blockName === 'paragraph.content' && this._muya.canMutate) {
+                    // Keep Chromium's provisional text in one leaf. The original
+                    // range stays in the model until commit or cancellation.
+                    this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision };
+                    document.getSelection()?.collapseToStart();
+                }
             }
             const consumesInput = event.type === 'input' || event.type === 'compositionend';
             const selection = consumesInput && this._inputSelection !== undefined
@@ -683,6 +705,7 @@ export class Editor {
             this.selection.clear();
             this._inputSelection = undefined;
             this._isComposing = false;
+            this._rangeComposition = null;
             this.jsonState.setContent(content);
             this.scrollPage!.updateState(this.jsonState.getState());
             this.history.clear();

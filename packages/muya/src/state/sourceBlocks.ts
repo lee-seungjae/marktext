@@ -3,7 +3,7 @@ import type { TState } from './types';
 import { remapSentinels } from '../selection/offsetCursor';
 import { lexBlock } from '../utils/marked';
 import StateToMarkdown from './stateToMarkdown';
-import { isEmptyParagraphState } from './types';
+import { isAnyListState, isEmptyParagraphState } from './types';
 
 export type PendingEnd = 'paragraph' | 'line';
 
@@ -93,7 +93,10 @@ export class SourceBlocks {
             const separated = sameLength && j === i && this._gaps[j].includes('\n\n');
             const prefix = adjacent || separated ? this._gaps[j] : i === 0 ? '' : `\n${gap}`;
             let body = chunk.slice(gap.length).replace(/\n$/, '');
-            if (unchanged && !chunk.includes('<!-- -->'))
+            const afterList = i > 0 && isAnyListState(states[i - 1]);
+            const state = states[i];
+            const needsFence = afterList && state.name === 'code-block' && state.meta.type === 'indented';
+            if (unchanged && !needsFence && !chunk.includes('<!-- -->'))
                 body = unmarked ? remapSentinels(body, this._raw[j]) : this._raw[j];
             parts.push(prefix, body);
         });

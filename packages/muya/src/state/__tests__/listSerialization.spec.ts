@@ -775,3 +775,48 @@ describe('stateToMarkdown — adjacent lists split from one markdown list', () =
         expect(roundTrip('- a\n* [ ] b\n')).toBe('- a\n* [ ] b\n');
     });
 });
+
+describe('github list boundaries', () => {
+    const options = { githubParagraphBreaks: true };
+    it.each([
+        '- label\n\n  body\n\n- sibling\n',
+        '- label\n  - nested\n- sibling\n',
+        '- label\n\n  - nested\n\n- sibling\n',
+        '1. label\n\n   body\n\n2. sibling\n',
+        '- [x] label\n  - child\n- [ ] sibling\n',
+        '> - label\n>\n>   body\n>\n> - sibling\n',
+    ])('keeps the following blocks inside a blank item in %s', (source) => {
+        const parse = (text: string) => new MarkdownToState(options).generate(text);
+        const states = parse(source);
+        const first = states[0];
+        const list = (first.name === 'block-quote' ? first.children[0] : first) as IBulletListState;
+        const label = list.children[0].children[0];
+        if (label.name !== 'paragraph')
+            throw new Error('Expected a paragraph');
+        label.text = '';
+        const markdown = new ExportMarkdown(options).generate(states);
+        expect(markdown).toBe(source.replace('label', '&nbsp;'));
+        expect(parse(markdown)).toEqual(states);
+    });
+
+    it('preserves leading and trailing empty paragraphs of a quote', () => {
+        const input = '> &nbsp;\n>\n> body\n>\n> &nbsp;\n';
+        const states = new MarkdownToState(options).generate(input);
+        expect(states[0]).toMatchObject({ children: [{ text: '' }, { text: 'body' }, { text: '' }] });
+        expect(new ExportMarkdown(options).generate(states)).toBe(input);
+    });
+
+    it('keeps standalone empty list items plain and explicit entities intact', () => {
+        const input = '- \n- &nbsp;\n- end\n';
+        const states = new MarkdownToState(options).generate(input);
+        expect(new ExportMarkdown(options).generate(states)).toBe(input);
+    });
+
+    it('fences indented code following a list so it does not become item text', () => {
+        const parse = (text: string) => new MarkdownToState(options).generate(text);
+        const states = [...parse('- a\n- b\n'), ...parse('    code\n')];
+        const output = new ExportMarkdown(options).generate(states);
+        expect(parse(output).map(state => state.name)).toEqual(['bullet-list', 'code-block']);
+        expect(parse(output)[1]).toMatchObject({ text: 'code' });
+    });
+});

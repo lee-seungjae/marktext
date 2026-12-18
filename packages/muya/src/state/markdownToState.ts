@@ -15,7 +15,7 @@ import { createDiagramState, diagramTypeOfLang } from '../utils/diagram/fence';
 import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
 import { lexBlock } from '../utils/marked';
-import { normalizeParagraphBreaks } from './paragraphBreaks';
+import { BLANK_PARAGRAPH, normalizeParagraphBreaks } from './paragraphBreaks';
 
 const debug = logger('import markdown: ');
 
@@ -113,6 +113,14 @@ export class MarkdownToState {
         let state: TState;
         switch (token.type) {
             case 'block-end': {
+                const children = parentList[0];
+                if (this._options.githubParagraphBreaks && children.length > 1) {
+                    const blanks = token.tokenType === 'blockquote' ? children : token.tokenType === 'list-item' ? children.slice(0, 1) : [];
+                    for (const child of blanks) {
+                        if (child.name === 'paragraph' && child.text === BLANK_PARAGRAPH)
+                            child.text = '';
+                    }
+                }
                 // Fix #1735 the blockquote maybe empty. like bellow:
                 // >
                 // bar

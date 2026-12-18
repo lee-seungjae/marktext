@@ -1,6 +1,7 @@
 import type { IHtmlBlockBoundary } from '../utils/marked/htmlBlockBoundary';
 import type { TState } from './types';
 import { getHtmlBlockBoundary } from '../utils/marked/htmlBlockBoundary';
+import { isAnyListState } from './types';
 
 export type TBlockSeparation = 'adjacent' | 'blank-line' | 'rewrite-required';
 
@@ -30,8 +31,10 @@ export class BlockBoundaryResolver {
     }
 
     resolve(previous: TState, next: TState, context: IBlockBoundaryContext): TBlockSeparation {
-        if (previous.name === 'code-block' && previous.meta.type === 'indented'
-            && next.name === 'code-block' && next.meta.type === 'indented') {
+        // Four spaces after a list can continue its last item even after
+        // a blank line. A fenced block keeps the code outside the list.
+        if (next.name === 'code-block' && next.meta.type === 'indented'
+            && (isAnyListState(previous) || (previous.name === 'code-block' && previous.meta.type === 'indented'))) {
             return 'rewrite-required';
         }
 

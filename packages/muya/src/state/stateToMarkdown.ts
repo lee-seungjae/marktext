@@ -106,8 +106,7 @@ export default class ExportMarkdown {
         if (this._options.githubParagraphBreaks) {
             if (states.length === 1 && isEmptyParagraphState(states[0]))
                 return '';
-            // Only root paragraphs are spacers. Nested blanks belong to their container.
-            states = states.map(state => isEmptyParagraphState(state) ? { name: 'paragraph', text: BLANK_PARAGRAPH } : state);
+            states = states.map(withBlankParagraph);
         }
         return this._convertStatesToMarkdown(states, '', '', false, onBlock);
     }
@@ -329,6 +328,8 @@ export default class ExportMarkdown {
             if (marker ? !/^1[.)]$/.test(marker) : start !== 1)
                 return true;
         }
+        if (this._options.githubParagraphBreaks && hasBlankLabel(state.children[0]?.children))
+            return false;
         return startsWithEmptyItem(state);
     }
 
@@ -526,7 +527,10 @@ export default class ExportMarkdown {
         }
 
         const newIndent = `${indent}> `;
-        return this._convertStatesToMarkdown(children, newIndent);
+        const blocks = this._options.githubParagraphBreaks && children.length > 1
+            ? children.map(withBlankParagraph)
+            : children;
+        return this._convertStatesToMarkdown(blocks, newIndent);
     }
 
     private _serializeFootnote(state: IFootnoteBlockState, indent: string) {
@@ -674,7 +678,12 @@ export default class ExportMarkdown {
         if (!children.length)
             return `${indent}${itemMarker}\n`;
 
-        const content = this._convertStatesToMarkdown(children, newIndent, listIndent, isTightItem);
+        // An empty marker followed by a blank line closes the item. Give a
+        // blank label content only when it owns further blocks.
+        const blocks = this._options.githubParagraphBreaks && hasBlankLabel(children)
+            ? [{ name: 'paragraph' as const, text: BLANK_PARAGRAPH }, ...children.slice(1)]
+            : children;
+        const content = this._convertStatesToMarkdown(blocks, newIndent, listIndent, isTightItem);
         // Joining an indented heading would widen the item's continuation column.
         if (startsWithIndentedHeading(children[0]))
             return `${indent}${itemMarker.trimEnd()}\n${content}`;
@@ -718,6 +727,15 @@ export default class ExportMarkdown {
             : indent + ' '.repeat(itemMarker.length);
         return { indent, newIndent, container, contentColumn };
     }
+}
+
+function withBlankParagraph(state: TState): TState {
+    return isEmptyParagraphState(state) ? { name: 'paragraph', text: BLANK_PARAGRAPH } : state;
+}
+
+function hasBlankLabel(children?: TState[]): boolean {
+    return !!children && children.length > 1 && isEmptyParagraphState(children[0])
+        && children.some(child => !isEmptyParagraphState(child));
 }
 
 export function startsWithEmptyItem(state: IOrderListState | IBulletListState | ITaskListState): boolean {

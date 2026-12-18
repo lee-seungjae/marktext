@@ -508,6 +508,38 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(raw);
     });
 
+    it('treats Shift+Enter as visible content in a new second paragraph', () => {
+        const muya = open('- 앞\n- 뒤\n');
+        parentAt(muya, [0, 'children', 1]).firstContentInDescendant()!.setCursor(1, 1, true);
+        muya.insertParagraph('after');
+        muya.flush();
+        expectLoose(muya, false);
+        muya.editor.history.cutoff();
+        const paragraph = parentAt(muya, [0, 'children', 1, 'children', 1]);
+        paragraph.firstContentInDescendant()!.text = '\n';
+        muya.flush();
+        expectLoose(muya, true);
+        expect(new MarkdownToState(muya.options).generate(muya.getMarkdown(true))).toEqual(muya.getState());
+        muya.undo();
+        expectLoose(muya, false);
+    });
+
+    it('keeps a hard break in the first nested label tight', () => {
+        const muya = open('- 앞\n  - &nbsp;\n- 뒤\n');
+        const nested = parentAt(muya, [0, 'children', 0, 'children', 1]);
+        nested.firstContentInDescendant()!.text = '\n';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- 앞\n  - &nbsp;  \n    &nbsp;\n- 뒤\n');
+        expect(new MarkdownToState(muya.options).generate(muya.getMarkdown(true))).toEqual(muya.getState());
+    });
+
+    it('keeps two lists separate when Tab leaves only spaces between them', () => {
+        const muya = open('- 앞\n\n중간\n\n- 뒤\n');
+        parentAt(muya, [1]).firstContentInDescendant()!.text = '    ';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- 앞\n\n&nbsp;\n\n- 뒤\n');
+    });
+
     it('keeps an empty paragraph between two paragraphs of a list item', () => {
         const muya = open('- a\n\n  b\n\n  c\n\n- d\n');
         parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!.text = '';

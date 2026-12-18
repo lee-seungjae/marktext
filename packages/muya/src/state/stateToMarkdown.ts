@@ -106,7 +106,16 @@ export default class ExportMarkdown {
         if (this._options.githubParagraphBreaks) {
             if (states.length === 1 && isEmptyParagraphState(states[0]))
                 return '';
-            states = states.map(withBlankParagraph);
+            // A whitespace-only separator between lists would disappear and
+            // merge the lists on reopen, even with several blank lines.
+            states = states.map((block, index) => {
+                if (block.name === 'paragraph' && /^[ \t]+$/.test(block.text)
+                    && index > 0 && index + 1 < states.length
+                    && isAnyListState(states[index - 1]) && isAnyListState(states[index + 1])) {
+                    return { name: 'paragraph', text: BLANK_PARAGRAPH };
+                }
+                return withBlankParagraph(block);
+            });
         }
         return this._convertStatesToMarkdown(states, '', '', false, onBlock);
     }
@@ -337,8 +346,13 @@ export default class ExportMarkdown {
             if (marker ? !/^1[.)]$/.test(marker) : start !== 1)
                 return true;
         }
-        if (this._options.githubParagraphBreaks && hasBlankLabel(state.children[0]?.children))
-            return false;
+        if (this._options.githubParagraphBreaks) {
+            const children = state.children[0]?.children;
+            const label = children?.[0];
+            // Shift+Enter alone serializes to visible blank lines, not a bare marker.
+            if (hasBlankLabel(children) || (label?.name === 'paragraph' && label.text.startsWith('\n')))
+                return false;
+        }
         return startsWithEmptyItem(state);
     }
 

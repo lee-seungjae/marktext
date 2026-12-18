@@ -31,9 +31,9 @@ function changesLayout(previous: readonly TState[], root: readonly TState[], pat
     if (isState(owner) && owner.name === 'paragraph') {
         const before = atPath(previous, path.slice(0, -1));
         // An empty final paragraph can disappear on export/import; its first
-        // visible character makes the separator affect list looseness.
+        // character or explicit line break can make a separator necessary.
         return !isState(before) || before.name !== 'paragraph'
-            || /^[ \t\r\n]*$/.test(before.text) !== /^[ \t\r\n]*$/.test(owner.text);
+            || /^[ \t]*$/.test(before.text) !== /^[ \t]*$/.test(owner.text);
     }
     return isState(owner) && (owner.name === 'html-block' || owner.name === 'thematic-break');
 }

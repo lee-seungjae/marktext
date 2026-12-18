@@ -57,7 +57,10 @@ jobs:
           retention-days: 7
       - name: Verify list editing in Electron
         working-directory: packages/desktop
-        run: pnpm exec playwright test test/e2e/nested-list-replacement.spec.ts --workers 1
+        run: pnpm exec playwright test test/e2e/nested-list-replacement.spec.ts test/e2e/tight-lists.spec.ts --workers 1
+      - name: Verify save shortcuts, source mode and clipboard images
+        working-directory: packages/desktop
+        run: pnpm exec playwright test test/e2e/github-editing.spec.ts --grep "saves a clipboard PNG|first bitmap" --workers 1
 
   mac:
     if: github.repository == 'lee-seungjae/marktext'
@@ -130,7 +133,10 @@ jobs:
           echo "APP_EXE=$exe" >> "$GITHUB_ENV"
       - name: Verify list editing in Electron
         working-directory: packages/desktop
-        run: pnpm exec playwright test test/e2e/nested-list-replacement.spec.ts --workers 1
+        run: pnpm exec playwright test test/e2e/nested-list-replacement.spec.ts test/e2e/tight-lists.spec.ts --workers 1
+      - name: Verify save shortcuts, source mode and clipboard images
+        working-directory: packages/desktop
+        run: pnpm exec playwright test test/e2e/github-editing.spec.ts --grep "saves a clipboard PNG|first bitmap" --workers 1
 
   arm64-fallback:
     if: github.repository == 'lee-seungjae/marktext'

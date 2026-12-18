@@ -1,0 +1,123 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import { clickMenuById, launchWithMarkdown, placeCaretInEditor, setSourceMarkdown } from './helpers'
+
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+
+test('new lists stay tight even with an old Loose preference', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('one\n', {
+    preferences: { preferLooseListItem: true }
+  })
+  try {
+    expect(await app.evaluate(({ Menu }) =>
+      !!Menu.getApplicationMenu()?.getMenuItemById('looseListItemMenuItem')
+    )).toBe(false)
+    await placeCaretInEditor(page)
+    await clickMenuById(app, 'bulletListMenuItem')
+    await expect(page.locator('.mu-container ul.mu-tight-list li')).toHaveText('one')
+    await page.keyboard.press('Enter')
+    await page.keyboard.insertText('둘')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toMatch(/^([-+*]) one\n\1 둘\n$/)
+  } finally {
+    await app.close()
+  }
+})
+
+test('only the edited nested list becomes tight across save, undo and redo', async() => {
+  const raw = '- 하나\n\n  - 둘\n\n  - 셋\n\n- 넷\n\n  - 다섯\n\n  - 여섯\n\n끝\n'
+  const { app, page, filePath } = await launchWithMarkdown(raw)
+  try {
+    const lists = page.locator('.mu-container ul')
+    await expect(lists).toHaveCount(3)
+    const save = async(markdown: string, tight: number) => {
+      await expect(page.locator('.mu-container ul.mu-tight-list')).toHaveCount(tight)
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(markdown)
+    }
+    await save(raw, 0)
+    const child = page.locator('.mu-paragraph-content').nth(1)
+    await child.click()
+    await child.evaluate((el) => {
+      const selection = window.getSelection()
+      if (!selection) throw new Error('Missing editor selection')
+      selection.selectAllChildren(el)
+      selection.collapseToEnd()
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    await page.keyboard.insertText('!')
+    const expected = raw.replace('둘\n\n', '둘!\n')
+    await save(expected, 1)
+    await clickMenuById(app, 'undoMenuItem')
+    await save(raw, 0)
+    await clickMenuById(app, 'redoMenuItem')
+    await save(expected, 1)
+    await setSourceMarkdown(page, app, raw.replace('끝', '새 문서'))
+    await save(raw.replace('끝', '새 문서'), 0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('pasted nested lists compact while a separate paragraph stays separate', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('start\n')
+  try {
+    const pasted = '- 부모\n\n  - 하나\n\n  - 둘\n\n- 다음\n\n  문단\n'
+    await app.evaluate(({ clipboard }, value) => clipboard.writeText(value), pasted)
+    await placeCaretInEditor(page)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press(mod + '+v')
+    await expect(page.locator('.mu-container li')).toHaveCount(4)
+    await expect(page.locator('.mu-container ul.mu-tight-list')).toHaveCount(1)
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', ''))
+      .toBe('start\n\n' + pasted.replace('하나\n\n', '하나\n'))
+  } finally {
+    await app.close()
+  }
+})
+
+for (const scenario of [
+  { label: 'parent through child', markdown: '- A\n  - B\n    - C\n    - D\n  - E\n- F\n', first: 0, last: 1 },
+  { label: 'child through uncle', markdown: '- A\n- B\n  - C\n  - D\n- E\n', first: 3, last: 4 },
+  { label: 'nested tasks', markdown: '- [x] A\n  - [ ] B\n  - [x] C\n- [ ] D\n', first: 2, last: 3 },
+  { label: 'nested numbers', markdown: '1. A\n   1. B\n   2. C\n2. D\n', first: 0, last: 1 }
+]) {
+  test('copy and cut across list levels preserve unselected branches — ' + scenario.label, async() => {
+    const { markdown, first, last } = scenario
+    const { app, page, filePath } = await launchWithMarkdown(markdown)
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      const parents = () => page.locator('.mu-container li').evaluateAll((items) => items.map(item =>
+        item.parentElement?.closest('li')?.querySelector(':scope > p')?.textContent ?? null
+      ))
+      const expectedParents = await parents()
+      const expectedLabels = await paragraphs.allTextContents()
+      for (const cut of [false, true]) {
+        await paragraphs.nth(first).click()
+        await paragraphs.evaluateAll((nodes, { first, last, cut }) => {
+          const text = (i: number) => document.createTreeWalker(nodes[i], NodeFilter.SHOW_TEXT).nextNode()
+          const a = text(first)
+          const b = text(last)
+          const selection = window.getSelection()
+          if (!selection || !a || !b) throw new Error('Missing list text or selection')
+          if (cut) selection.setBaseAndExtent(b, 1, a, 0)
+          else selection.setBaseAndExtent(a, 0, b, 1)
+          document.dispatchEvent(new Event('selectionchange'))
+        }, { first, last, cut })
+        await page.keyboard.press(mod + (cut ? '+x' : '+c'))
+        await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
+          .toContain(expectedLabels[first])
+        if (cut) await expect(paragraphs).not.toHaveText(expectedLabels)
+        await page.keyboard.press(mod + '+v')
+        await expect.poll(() => page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true)
+        await expect(paragraphs).toHaveText(expectedLabels)
+        expect(await parents()).toEqual(expectedParents)
+        await clickMenuById(app, 'fileSaveMenuItem')
+        await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(markdown)
+      }
+    } finally {
+      await app.close()
+    }
+  })
+}

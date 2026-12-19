@@ -678,6 +678,17 @@ describe('compact lists in GitHub documents', () => {
         expectLoose(muya, false);
     });
 
+    it('keeps a hard break followed by Tab inside a tight ordered list', () => {
+        const muya = open('1. 앞\n2. 뒤\n');
+        const item = muya.editor.scrollPage!.firstContentInDescendant()!;
+        item.text = '앞\n    ';
+        muya.flush();
+        expectLoose(muya, false);
+        expect(muya.getMarkdown(true)).toBe('1. 앞  \n   &nbsp;\n2. 뒤\n');
+        const reopened = open(muya.getMarkdown(true));
+        expect(reopened.editor.scrollPage!.firstContentInDescendant()!.text).toBe('앞\n');
+    });
+
     it('keeps a hard break in the first nested label tight', () => {
         const muya = open('- 앞\n  - &nbsp;\n- 뒤\n');
         const nested = parentAt(muya, [0, 'children', 0, 'children', 1]);

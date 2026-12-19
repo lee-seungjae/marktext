@@ -467,6 +467,20 @@ describe('empty top-level paragraphs in GitHub documents', () => {
         expect(boot(saved).getState()).toEqual(muya.getState());
     });
 
+    it.each([
+        ['A\n    \nB', 'A  \n&nbsp;  \nB', 'A\n\nB'],
+        ['A\n  \n\t\nB', 'A  \n&nbsp;  \n&nbsp;  \nB', 'A\n\n\nB'],
+        ['A\n   ', 'A  \n&nbsp;', 'A\n'],
+        ['  \nB', '&nbsp;  \nB', '\nB'],
+    ])('retains explicit breaks around a whitespace-only line in %j', (text, encoded, normalized) => {
+        const muya = boot('AB\n\nother');
+        caret(muya, 0);
+        typeText(muya, text);
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe(`${encoded}\n\nother`);
+        expect(caret(boot(saved), 0).text).toBe(normalized);
+    });
+
     it('keeps a pending final break off disk and maps it to the original last line', () => {
         const muya = boot('A\nB');
         const block = caret(muya, 3);

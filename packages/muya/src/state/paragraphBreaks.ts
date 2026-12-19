@@ -58,14 +58,17 @@ export function serializeParagraphBreaks(
         let first = token.range.start;
         while (first > offset && text[first - 1] === '\n')
             first--;
-        result += text.slice(offset, first);
-        if (first === 0)
-            result += BLANK_PARAGRAPH;
+        // Spaces on an otherwise empty continuation line would terminate
+        // the paragraph (and can turn a tight list loose) on reload.
+        const line = text.slice(offset, first);
+        const wholeLine = offset === 0 || offset > start;
+        result += wholeLine && /^[ \t]*$/.test(line) ? BLANK_PARAGRAPH : line;
         result += '  \n';
         result += `${BLANK_PARAGRAPH}  \n`.repeat(token.range.start - first);
         offset = newline + 1;
     }
-    if (end === text.length && offset === end && offset > start)
+    const tail = text.slice(offset, end);
+    if (end === text.length && offset > start && /^[ \t]*$/.test(tail))
         return result + BLANK_PARAGRAPH;
-    return result + text.slice(offset, end);
+    return result + tail;
 }

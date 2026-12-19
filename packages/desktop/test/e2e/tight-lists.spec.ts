@@ -542,3 +542,38 @@ for (const key of [mod + '+[', 'Shift+Tab']) {
     }
   })
 }
+
+for (const marker of ['- [ ] ', '- [x] ', '- ']) {
+  test('typing replaces a backward selection at the first label — ' + marker.trim(), async() => {
+    const source = marker + 'alpha\n- [x] charlie\n'
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const labels = page.locator('.mu-container .mu-paragraph-content')
+      await labels.first().click()
+      for (const key of ['End', 'Shift+ArrowUp', 'b']) await page.keyboard.press(key)
+      await expect(labels).toHaveText(['b', 'charlie'])
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(source.replace('alpha', 'b'))
+      await clickMenuById(app, 'undoMenuItem')
+      await expect(labels).toHaveText(['alpha', 'charlie'])
+      await clickMenuById(app, 'redoMenuItem')
+      await expect(labels).toHaveText(['b', 'charlie'])
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('typing after Shift+Left in a new task stays in its empty label', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- [x] alpha\n')
+  try {
+    const labels = page.locator('.mu-container .mu-paragraph-content')
+    await labels.first().click()
+    for (const key of ['End', 'Enter', 'Shift+ArrowLeft', 'b']) await page.keyboard.press(key)
+    await expect(labels).toHaveText(['alpha', 'b'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('- [x] alpha\n- [ ] b\n')
+  } finally {
+    await app.close()
+  }
+})

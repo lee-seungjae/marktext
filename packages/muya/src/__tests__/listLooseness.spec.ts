@@ -397,7 +397,7 @@ describe('compact lists in GitHub documents', () => {
         ['- [x] alpha\n  - [ ] \n- [ ] charlie\n', '- [x] alpha\n- [ ] charlie\n'],
         ['1. alpha\n   1. &nbsp;\n2. charlie\n', '1. alpha\n2. charlie\n'],
         ['- alpha\n  - &nbsp;\n  - next\n- charlie\n', '- alpha\n  - next\n- charlie\n'],
-    ])('Backspace removes the empty child without leaving a paragraph in %j', (source, expected) => {
+    ])('backspace removes the empty child without leaving a paragraph in %j', (source, expected) => {
         const muya = open(source);
         const child = parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!;
         child.setCursor(0, 0, true);

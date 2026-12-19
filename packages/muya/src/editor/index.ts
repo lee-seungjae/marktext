@@ -354,6 +354,20 @@ export class Editor {
             this.focus();
     }
 
+    // Chromium may extend a backward selection to either side of the
+    // non-editable checkbox. Native insertion there bypasses the label.
+    private _normalizeTaskSelection() {
+        const range = this._muya.domNode.ownerDocument.getSelection();
+        if (!range || range.isCollapsed || range.focusOffset > 1 || !isHTMLElement(range.focusNode))
+            return;
+        const item = getBlock(range.focusNode);
+        if (item?.blockName !== 'task-list-item' || !item.isParent() || item.muya !== this._muya)
+            return;
+        const label = item.firstContentInDescendant();
+        if (label?.parent?.parent === item && label.domNode?.contains(range.anchorNode))
+            range.extend(label.domNode, 0);
+    }
+
     private _dispatchEvents() {
         const { domNode } = this._muya;
 
@@ -366,6 +380,8 @@ export class Editor {
             }
             if (this._muya.isReadOnly || this._isComposing)
                 return;
+            if (event instanceof InputEvent && event.inputType === 'insertText')
+                this._normalizeTaskSelection();
             this.transactions.flush();
             this._inputSelection = this.selection.getSelectionState();
         }, true);
@@ -437,6 +453,7 @@ export class Editor {
             fromEvent(domNode, 'compositionstart'),
         ).subscribe((event) => {
             if (event.type === 'compositionstart') {
+                this._normalizeTaskSelection();
                 this._inputSelection = this.selection.getSelectionState();
                 this._isComposing = true;
                 const range = this.selection.getTextSelection();

@@ -2,6 +2,7 @@ import type Content from './base/content';
 import type Parent from './base/parent';
 import { atxHeadingBodyRange, atxHeadingPrefixLength } from '../state/headings';
 import { isHiddenByFold } from './folding';
+import { convertIndentedParagraphs } from './paragraphIndentation';
 
 function firstEditable(block: Parent) {
     // The first child of a fenced block edits its language, not its body.
@@ -51,6 +52,20 @@ function appendParagraph(left: Parent, right: Parent) {
     target.setCursor(offset, offset, true);
 }
 
+function joinIndentedParagraph(left: Parent, right: Parent, event: KeyboardEvent) {
+    // Tab on an empty line defers code conversion until text arrives.
+    // Joining the following paragraph bypasses the normal input event.
+    const target = left.firstContentInDescendant();
+    if (!target || !/^(?: {4}| {0,3}\t)[ \t]*$/.test(target.text))
+        return false;
+    event.preventDefault();
+    appendParagraph(left, right);
+    const cursor = target.getCursor();
+    if (cursor)
+        convertIndentedParagraphs([target], cursor);
+    return true;
+}
+
 const paragraphHosts = new Set(['bullet-list', 'order-list', 'task-list', 'block-quote', 'atx-heading', 'setext-heading']);
 
 // Resolve document boundaries before the ordinary merge can descend into
@@ -86,7 +101,7 @@ export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
 
     if (right.blockName === 'paragraph') {
         if (left.blockName === 'paragraph')
-            return false;
+            return joinIndentedParagraph(left, right, event);
         event.preventDefault();
         if (paragraphHosts.has(left.blockName))
             appendParagraph(left, right);

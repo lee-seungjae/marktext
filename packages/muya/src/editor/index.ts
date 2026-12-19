@@ -354,18 +354,26 @@ export class Editor {
             this.focus();
     }
 
-    // Chromium may extend a backward selection to either side of the
-    // non-editable checkbox. Native insertion there bypasses the label.
-    private _normalizeTaskSelection() {
+    // Shift+Left can land on the checkbox or table wrapper, where native
+    // insertion bypasses the text model. Home may collapse the range there.
+    private _normalizeTextStart() {
         const range = this._muya.domNode.ownerDocument.getSelection();
-        if (!range || range.isCollapsed || range.focusOffset > 1 || !isHTMLElement(range.focusNode))
+        if (!range || !isHTMLElement(range.focusNode) || this.selection.table.hasSelection)
             return;
-        const item = getBlock(range.focusNode);
-        if (item?.blockName !== 'task-list-item' || !item.isParent() || item.muya !== this._muya)
+        const block = getBlock(range.focusNode);
+        if (!block?.isParent() || block.muya !== this._muya)
             return;
-        const label = item.firstContentInDescendant();
-        if (label?.parent?.parent === item && label.domNode?.contains(range.anchorNode))
-            range.extend(label.domNode, 0);
+        const task = block.blockName === 'task-list-item' && range.focusOffset <= 1;
+        const table = block.blockName === 'table' && range.focusOffset === 0;
+        if (!task && !table)
+            return;
+        const first = block.firstContentInDescendant();
+        if (!first?.domNode || (task && first.parent?.parent !== block))
+            return;
+        if (range.isCollapsed)
+            range.collapse(first.domNode, 0);
+        else if (first.domNode.contains(range.anchorNode))
+            range.extend(first.domNode, 0);
     }
 
     private _handleTableKey(event: KeyboardEvent, inCell = false): boolean {
@@ -388,7 +396,7 @@ export class Editor {
     }
 
     private _startComposition() {
-        this._normalizeTaskSelection();
+        this._normalizeTextStart();
         this._inputSelection = this.selection.getSelectionState();
         this._isComposing = true;
         const range = this.selection.getTextSelection();
@@ -426,7 +434,7 @@ export class Editor {
                     this.transact(() => this.selection.table.replaceSingleCell(event.data ?? ''), true);
                     return;
                 }
-                this._normalizeTaskSelection();
+                this._normalizeTextStart();
             }
             this.transactions.flush();
             this._inputSelection = this.selection.getSelectionState();

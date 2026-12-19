@@ -119,3 +119,27 @@ test('Escape restores a caret in the first selected cell and subsequent typing i
     await app.close()
   }
 })
+
+for (const [kind, source, selector] of [
+  ['task', '- [ ] alpha\n- [x] bravo\n', '.mu-paragraph-content'],
+  ['table', markdown, '.mu-table-cell-content']
+]) {
+  test(`typing survives a backward selection at the first ${kind} boundary`, async() => {
+    const { app, page } = await launchWithMarkdown(source)
+    try {
+      const start = process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home'
+      const first = page.locator(selector).first()
+      for (const collapse of [false, true]) {
+        await first.click()
+        await page.keyboard.press(start)
+        await page.keyboard.press('Shift+ArrowLeft')
+        if (collapse) await page.keyboard.press(start)
+        await page.keyboard.press('x')
+        await expect(first).toHaveText(collapse ? 'xxalpha' : 'xalpha')
+        await expect(page.locator(selector).nth(1)).toHaveText('bravo')
+      }
+    } finally {
+      await app.close()
+    }
+  })
+}

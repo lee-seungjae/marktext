@@ -539,7 +539,11 @@ class ParagraphContent extends Format {
         const item = this.parent!.parent!;
         const list = item.parent!;
         const child = this.parent!.next;
-        if (github && text && start.offset === text.length && child) {
+        if (github && child && end.offset === text.length) {
+            if (start.offset !== end.offset) {
+                this.text = text.slice(0, start.offset);
+                this.update();
+            }
             const label: IParagraphState = { name: 'paragraph', text: '' };
             if (isListBlock(child)) {
                 const state: IListItemState | ITaskListItemState = child.blockName === 'task-list'

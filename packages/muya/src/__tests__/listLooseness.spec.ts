@@ -400,6 +400,29 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe('- alpha\n- x\n- delta\n');
     });
 
+    it.each([
+        ['alpha', 5, 3, 'alp'],
+        ['alpha', 3, 5, 'alp'],
+        ['alpha', 0, 5, ''],
+        ['alpha', 5, 0, ''],
+        ['&nbsp;', 0, 0, ''],
+    ] as const)('enters the first child after selecting %s from %i to %i', (text, anchor, focus, remaining) => {
+        const source = `- ${text}\n  - bravo\n- delta\n`;
+        const muya = open(source);
+        const label = muya.editor.scrollPage!.firstContentInDescendant()!;
+        label.setCursor(anchor, focus, true);
+        label.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        muya.flush();
+        const empty = muya.editor.selection.getTextSelection()!.focus.block;
+        expect(muya.getMarkdown(true)).toBe(`- ${remaining || '&nbsp;'}\n  - &nbsp;\n  - bravo\n- delta\n`);
+        empty.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(`- ${remaining || '&nbsp;'}\n  - bravo\n- delta\n`);
+        const caret = muya.editor.selection.getTextSelection()!.focus;
+        expect(caret.block.text).toBe(remaining);
+        expect(caret.offset).toBe(remaining.length);
+    });
+
     const childCases = [
         ['bullet-list', '  - bravo\n    - charlie'],
         ['order-list', '  1. bravo'],
@@ -862,7 +885,7 @@ describe('compact lists in GitHub documents', () => {
         ['- [x] 하나\n  - 둘\n', 2, '- [x] 하나\n  - &nbsp;\n  - 둘\n'],
         ['- [x] 하나\n', 0, '- [ ] \n- [x] 하나\n'],
         ['> - 하나\n>   - 둘\n', 2, '> - 하나\n>   - &nbsp;\n>   - 둘\n'],
-        ['- &nbsp;\n  - 둘\n', 0, '- \n- &nbsp;\n  - 둘\n'],
+        ['- &nbsp;\n  - 둘\n', 0, '- &nbsp;\n  - &nbsp;\n  - 둘\n'],
     ] as const)('splits a list label in %s at %i without loosening it', (source, offset, expected) => {
         const muya = open(source);
         const label = muya.editor.scrollPage!.firstContentInDescendant()!;
@@ -900,14 +923,14 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(expected);
     });
 
-    it('keeps the nested checklist under its own label when splitting an empty parent', () => {
+    it('prepends an unchecked child under an empty checked parent', () => {
         const source = '- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
         const muya = open(source);
         const label = muya.editor.scrollPage!.firstContentInDescendant()!;
         label.setCursor(0, 0, true);
         label.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
         muya.flush();
-        const expected = '- [ ] \n- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
+        const expected = '- [x] &nbsp;\n  - [ ] \n  - [ ] child\n  - [x] next\n- [ ] end\n';
         expect(muya.getMarkdown(true)).toBe(expected);
         expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
         muya.undo();

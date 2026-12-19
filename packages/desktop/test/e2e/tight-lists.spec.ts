@@ -610,3 +610,24 @@ test('typing after Shift+Left in a new task stays in its empty label', async() =
     await app.close()
   }
 })
+
+for (const [kind, child, keys, expected] of [
+  ['deleted label', '  - bravo', ['Shift+Home', 'Backspace'], 'x'],
+  ['whole label', '  > quote', ['Shift+Home'], 'x'],
+  ['label suffix', '\n      code', ['Shift+ArrowLeft', 'Shift+ArrowLeft'], 'alpx']
+] as const) {
+  test('Enter then Backspace restores the parent after selecting ' + kind, async() => {
+    const { app, page } = await launchWithMarkdown('- alpha\n' + child + '\n- delta\n')
+    try {
+      const label = page.locator('.mu-container .mu-paragraph-content').first()
+      await label.click()
+      for (const key of ['End', ...keys, 'Enter']) await page.keyboard.press(key)
+      await expect(page.locator('.mu-container li li .mu-paragraph-content').first()).toHaveText('')
+      await page.keyboard.press('Backspace')
+      await page.keyboard.press('x')
+      await expect(label).toHaveText(expected)
+    } finally {
+      await app.close()
+    }
+  })
+}

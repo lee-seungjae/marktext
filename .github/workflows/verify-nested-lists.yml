@@ -1,7 +1,7 @@
 name: Verify nested list editing
 on:
   push:
-    branches: [verify/nested-lists]
+    branches: [github-editing]
 concurrency:
   group: verify-nested-lists
   cancel-in-progress: true

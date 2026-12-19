@@ -637,6 +637,8 @@ describe('gitHub document boundaries', () => {
 
     it.each([
         '```js\ncode\n```',
+        '```\n\n```',
+        '    code',
         '| A | B |\n| --- | --- |\n| C | D |',
         '$$\nx + y\n$$',
         '---',

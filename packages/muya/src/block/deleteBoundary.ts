@@ -53,8 +53,20 @@ function appendParagraph(left: Parent, right: Parent) {
 }
 
 function joinIndentedParagraph(left: Parent, right: Parent, event: KeyboardEvent) {
-    // Tab on an empty line defers code conversion until text arrives.
-    // Joining the following paragraph bypasses the normal input event.
+    // Four columns from Tab now produce an empty code block before typing.
+    if (left.blockName === 'code-block') {
+        const state = left.getState();
+        const code = left.lastContentInDescendant();
+        const source = right.firstContentInDescendant();
+        if (state.name !== 'code-block' || state.meta.type !== 'indented' || !code || code.text || !source?.text)
+            return false;
+        event.preventDefault();
+        code.muya.editor.history.cutoff();
+        code.text = source.text;
+        right.remove();
+        code.setCursor(0, 0, true);
+        return true;
+    }
     const target = left.firstContentInDescendant();
     if (!target || !/^(?: {4}| {0,3}\t)[ \t]*$/.test(target.text))
         return false;
@@ -75,14 +87,13 @@ export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
     const current = content.outMostBlock;
     // Nested paragraphs can be siblings inside the same quote or item.
     // Only intercept pending indentation, never cross a container boundary.
-    const paragraph = content.parent;
-    if (paragraph && paragraph !== current && paragraph.blockName === 'paragraph') {
-        const sibling = backward ? paragraph.prev : paragraph.next;
-        if (sibling?.isParent() && sibling.blockName === 'paragraph' && atEdge(content, paragraph, backward)) {
-            return backward
-                ? joinIndentedParagraph(sibling, paragraph, event)
-                : joinIndentedParagraph(paragraph, sibling, event);
-        }
+    const block = content.blockName === 'codeblock.content' ? content.parent?.parent : content.parent;
+    if (block && block !== current && (block.blockName === 'paragraph' || block.blockName === 'code-block')
+        && atEdge(content, block, backward)) {
+        const left = backward ? block.prev : block;
+        const right = backward ? block : block.next;
+        if (right?.blockName === 'paragraph' && (left?.blockName === 'paragraph' || left?.blockName === 'code-block'))
+            return joinIndentedParagraph(left, right, event);
     }
     if (!current || !atEdge(content, current, backward))
         return false;
@@ -113,6 +124,8 @@ export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
     if (right.blockName === 'paragraph') {
         if (left.blockName === 'paragraph')
             return joinIndentedParagraph(left, right, event);
+        if (left.blockName === 'code-block' && joinIndentedParagraph(left, right, event))
+            return true;
         event.preventDefault();
         if (paragraphHosts.has(left.blockName))
             appendParagraph(left, right);

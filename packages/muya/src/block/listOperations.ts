@@ -129,6 +129,44 @@ function liftItems(list: Parent, owner: Parent, clones: Parent[], firstIndex: nu
     }
 }
 
+// Split around the unwrapped item. Keep its children in reading order and
+// join a trailing sublist to the remaining siblings when their markers agree.
+export function unwrapListItem(item: Parent) {
+    const list = item.parent!;
+    const container = list.parent!;
+    const state = list.getState();
+    if (!isAnyListState(state))
+        return;
+
+    const index = list.offset(item);
+    const tail = state.children.slice(index + 1);
+    const blocks: Parent[] = [];
+    item.forEach((node) => {
+        blocks.push((node as Parent).clone() as Parent);
+    });
+    const last = blocks.at(-1)!;
+    const child = last.getState();
+    if (tail.length && isAnyListState(child) && child.name === state.name
+        && markdownListMarker(child) === markdownListMarker(state)) {
+        last.append(...tail.map(entry => ScrollPage.loadBlock(entry.name).create(item.muya, entry) as Parent));
+    }
+    else if (tail.length) {
+        blocks.push(ScrollPage.loadBlock(state.name).create(item.muya, {
+            ...state,
+            meta: listMetaAt(state, index + 1),
+            children: tail,
+        }) as Parent);
+    }
+
+    const reference = list.next;
+    list.forEachAt(index, undefined, node => node.remove());
+    if (!index)
+        list.remove();
+    for (const block of blocks)
+        container.insertBefore(block, reference);
+    blocks[0].firstContentInDescendant()?.setCursor(0, 0, true);
+}
+
 // Callers supply contiguous siblings and own the transaction. Leaf replacements
 // let them restore cursors/selections after nodes are recreated.
 export function moveListItems(items: Parent[], direction: 'indent' | 'outdent'): Map<Content, Content> | null {

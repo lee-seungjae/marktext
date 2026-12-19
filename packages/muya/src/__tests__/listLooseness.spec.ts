@@ -541,7 +541,7 @@ describe('compact lists in GitHub documents', () => {
         const saved = muya.getMarkdown(true);
         expect(saved).toBe(`- 앞\n\n${'&nbsp;\n\n'.repeat(count)}- 뒤\n`);
         const reopened = new MarkdownToState(muya.options).generate(saved);
-        expect(reopened.map(block => block.name)).toEqual(['bullet-list', ...Array.from({ length: count }, () => 'paragraph'), 'bullet-list']);
+        expect(reopened.map(block => block.name)).toEqual(['bullet-list', ...Array.from({ length: count }).fill('paragraph'), 'bullet-list']);
     });
 
     it('keeps an empty paragraph between two paragraphs of a list item', () => {
@@ -551,6 +551,49 @@ describe('compact lists in GitHub documents', () => {
         const expected = '- a\n\n  &nbsp;\n\n  c\n\n- d\n';
         expect(muya.getMarkdown(true)).toBe(expected);
         expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+    });
+
+    it.each([
+        ['- 하나\n- 둘\n- 셋\n', '- 하나\n- 둘\n\n셋\n', 2],
+        ['- 하나\n- 둘\n  - 가\n  - 나\n- 셋\n', '- 하나\n\n둘\n\n- 가\n- 나\n- 셋\n', 1],
+        ['- 하나\n  - 가\n- 둘\n', '하나\n\n- 가\n- 둘\n', 0],
+        ['3. 하나\n4. 둘\n5. 셋\n', '3. 하나\n\n둘\n\n5. 셋\n', 1],
+        ['- [x] 하나\n- [ ] 둘\n- [x] 셋\n', '- [x] 하나\n\n둘\n\n- [x] 셋\n', 1],
+        ['- 하나\n\n- 둘\n\n  계속\n\n- 셋\n', '- 하나\n\n둘\n\n계속\n\n- 셋\n', 1],
+        ['- 하나\n', '하나\n', 0],
+    ] as const)('unwraps a nonempty bullet in one Backspace in %s', (raw, expected, index) => {
+        const muya = open(raw);
+        const first = parentAt(muya, [0, 'children', index]).firstContentInDescendant()!;
+        first.setCursor(0, 0, true);
+        first.backspaceHandler(new KeyboardEvent('keydown', { key: 'Backspace' }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.domNode.querySelectorAll('ul:not(.mu-tight-list), ol:not(.mu-tight-list)')).toHaveLength(0);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(raw);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it('outdents a nested item with its children and following siblings just like Shift+Tab', () => {
+        const raw = '- 하나\n  - 둘\n  - 셋\n    - 넷\n  - 다섯\n- 여섯\n';
+        const edit = (key: string) => {
+            const muya = open(raw);
+            const content = parentAt(muya, [0, 'children', 0, 'children', 1, 'children', 1]).firstContentInDescendant()! as Format;
+            content.setCursor(0, 0, true);
+            if (key === 'Tab')
+                content.tabHandler(new KeyboardEvent('keydown', { key, shiftKey: true }));
+            else
+                content.backspaceHandler(new KeyboardEvent('keydown', { key }));
+            muya.flush();
+            const result = muya.getMarkdown(true);
+            muya.undo();
+            expect(muya.getMarkdown(true)).toBe(raw);
+            return result;
+        };
+        const result = edit('Backspace');
+        expect(result).toBe('- 하나\n  - 둘\n- 셋\n  - 넷\n  - 다섯\n- 여섯\n');
+        expect(result).toBe(edit('Tab'));
     });
 
     it('follows the surviving list when Backspace lifts the first item and its children', () => {

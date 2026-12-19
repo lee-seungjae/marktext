@@ -155,3 +155,31 @@ for (const key of ['Delete', 'Backspace']) {
     }
   })
 }
+
+test('Backspace removes the final bullet before joining its text on the second press', async() => {
+  const list = '- 하나\n  - 둘\n- 셋\n- 넷\n- 이건 루즈'
+  const source = list + '\n- 문단으히히\n'
+  const split = list + '\n\n문단으히히\n'
+  const { app, page, filePath } = await launchWithMarkdown(source)
+  try {
+    const save = async(expected: string) => {
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+    }
+    await page.locator('.mu-paragraph-content').filter({ hasText: '문단으히히' }).click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Backspace')
+    await save(split)
+    await page.keyboard.press('Backspace')
+    await save(list + '문단으히히\n')
+    await clickMenuById(app, 'undoMenuItem')
+    await save(split)
+    await clickMenuById(app, 'undoMenuItem')
+    await save(source)
+    await clickMenuById(app, 'redoMenuItem')
+    await page.keyboard.insertText('!')
+    await save(list + '\n\n!문단으히히\n')
+  } finally {
+    await app.close()
+  }
+})

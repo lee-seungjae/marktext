@@ -29,7 +29,7 @@ import BlockQuote from '../../commonMark/blockQuote';
 import OrderList from '../../commonMark/orderList';
 import TaskList from '../../gfm/taskList';
 import { convertGithubAlert } from '../../githubAlerts';
-import { moveListItems } from '../../listOperations';
+import { moveListItems, unwrapListItem } from '../../listOperations';
 import { convertIndentedParagraphs } from '../../paragraphIndentation';
 import { ScrollPage } from '../../scrollPage';
 
@@ -686,6 +686,16 @@ class ParagraphContent extends Format {
 
         if (!parent.isFirstChild())
             return this._handleBackspaceInParagraph();
+
+        if (this.muya.options.githubFormatting && this.text) {
+            this.muya.editor.history.cutoff();
+            const type = this._getUnindentType();
+            if (type != null)
+                this._unindentListItem(type);
+            else
+                unwrapListItem(listItem);
+            return;
+        }
 
         if (listItem.isOnlyChild()) {
             listItem.forEach((node, i: number) => {

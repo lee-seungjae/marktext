@@ -854,6 +854,33 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(expected);
     });
 
+    it.each([
+        ['- [ ] a\n\n- b\n', 1, 0],
+        ['- a\n\n- [ ] b\n', 1, 0],
+        ['- a\n\n- [ ] b\n', 0, 1],
+        ['- [ ] a\n\n- b\n\n  more\n', 1, 0],
+    ] as const)('compacts the surviving mixed list when unwrapping a run in %j', (source, index, remaining) => {
+        const muya = open(source);
+        const block = parentAt(muya, [index]).firstContentInDescendant()!;
+        block.setCursor(0, 0, true);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getState()[remaining]).toMatchObject({ meta: { loose: false } });
+        expect(open(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('preserves a separate loose list when unwrapping a neighbouring list', () => {
+        const muya = open('* alpha\n\n* bravo\n\n- [ ] charlie\n');
+        const block = parentAt(muya, [1]).firstContentInDescendant()!;
+        block.setCursor(0, 0, true);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getState()[0]).toMatchObject({ meta: { loose: true } });
+        expect(muya.getMarkdown(true)).toContain('* alpha\n\n* bravo');
+    });
+
     it('compacts sibling branches across mixed runs on a nested checkbox edit', () => {
         const raw = '- a\n\n  - [ ] b\n  - [x] c\n\n- [ ] d\n\n  - e\n\n  - f\n\n- g\n';
         const muya = open(raw);

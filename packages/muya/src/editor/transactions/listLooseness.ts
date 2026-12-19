@@ -118,8 +118,36 @@ export function collectCandidates(previous: readonly TState[], root: readonly TS
             }
         }
     };
+    // Unwrapping the last item of a plain/task run removes its list node.
+    // Follow only its former same-marker neighbours through the edit, since
+    // unrelated lists may occupy the removed run's position afterwards.
+    const survivingRuns = (path: Path, edited: Set<TState>) => {
+        const index = path.at(-1);
+        if (typeof index !== 'number')
+            return;
+        const parent = path.slice(0, -1);
+        const old = atPath(previous, parent);
+        if (!Array.isArray(old) || !isState(old[index]) || !isAnyListState(old[index]))
+            return;
+        const marker = markdownListMarker(old[index]);
+        for (const i of [index - 1, index + 1]) {
+            const sibling = old[i];
+            if (!isState(sibling) || !isAnyListState(sibling) || markdownListMarker(sibling) !== marker)
+                continue;
+            const next = json1.transformPosition([...parent, i], op);
+            if (!next)
+                continue;
+            const parentPath = next.slice(0, -1);
+            const siblings = atPath(root, parentPath);
+            const position = Number(next.at(-1));
+            if (Array.isArray(siblings) && siblings[position] === sibling)
+                collectConnectedLists({ siblings, parentPath, index: position }, candidates, edited);
+        }
+    };
     const cursor = json1.readCursor(op);
     cursor.traverse(null, (component: JSONOpComponent) => {
+        if (edited && component.r !== undefined)
+            survivingRuns(cursor.getPath(), edited);
         const path = pathAfterEdit(cursor.getPath(), component, op);
         if (!path)
             return;

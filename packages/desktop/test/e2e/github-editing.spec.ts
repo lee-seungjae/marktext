@@ -497,3 +497,21 @@ test('IME replaces code through a following paragraph only on commit', async() =
     await app.close()
   }
 })
+
+test('an empty slash search cannot execute the previous command', async() => {
+  const { app, page } = await launchWithMarkdown('\n')
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  try {
+    await page.locator('.mu-paragraph-content').first().click()
+    await page.keyboard.type('/zzzzzzz')
+    await expect(page.locator('.no-result').first()).toBeVisible()
+    for (const key of ['ArrowUp', 'ArrowDown', 'Tab', 'Enter']) await page.keyboard.press(key)
+    await page.keyboard.press('x')
+    await expect(page.locator('.mu-container')).toContainText('/zzzzzzz')
+    await expect(page.locator('.mu-container')).toContainText('x')
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})

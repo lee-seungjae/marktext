@@ -36,7 +36,7 @@ abstract class BaseScrollFloat extends BaseFloat {
         super.listen();
         const { eventCenter, domNode } = this.muya;
         const handler = (event: Event) => {
-            if (!this.status || !isKeyboardEvent(event))
+            if (!this.status || !this.renderArray.length || !isKeyboardEvent(event))
                 return;
             switch (event.key) {
                 case EVENT_KEYS.ArrowUp:

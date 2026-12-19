@@ -515,6 +515,15 @@ class Content extends TreeNode {
         const { start, end } = this.getCursor()!;
 
         if (event.shiftKey) {
+            // At the top of a document Chromium can stop at the task checkbox
+            // without extending the selection into the first label.
+            if (event.key === EVENT_KEYS.ArrowUp && !event.altKey && !event.metaKey && !event.ctrlKey
+                && start.offset === end.offset && start.offset > 0 && this.parent?.parent?.blockName === 'task-list-item'
+                && this.scrollPage?.firstContentInDescendant() === this && !this._deferArrowToBrowser(event, start.offset, end.offset)) {
+                event.preventDefault();
+                this.setCursor(start.offset, 0);
+                return;
+            }
             this._revealArrowSelectionTarget(event, start.offset, end.offset);
             return;
         }

@@ -583,7 +583,10 @@ for (const marker of ['- [ ] ', '- [x] ', '- ']) {
     try {
       const labels = page.locator('.mu-container .mu-paragraph-content')
       await labels.first().click()
-      for (const key of ['End', 'Shift+ArrowUp', 'b']) await page.keyboard.press(key)
+      await page.keyboard.press('End')
+      await page.keyboard.press('Shift+ArrowUp')
+      expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe('alpha')
+      await page.keyboard.press('b')
       await expect(labels).toHaveText(['b', 'charlie'])
       await clickMenuById(app, 'fileSaveMenuItem')
       await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(source.replace('alpha', 'b'))

@@ -445,3 +445,42 @@ test('cutting and repasting a partial quote through a nested list restores both 
     await app.close()
   }
 })
+
+for (const [position, keys, expected] of [
+  ['start', ['Home', 'Enter'], '- x\n- 하나\n  - 둘\n- 셋\n'],
+  ['middle', ['Home', 'ArrowRight', 'Enter'], '- 하\n- x나\n  - 둘\n- 셋\n'],
+  ['end', ['End', 'Enter'], '- 하나\n  - 둘\n- x\n- 셋\n'],
+  ['hard break', ['End', 'Shift+Enter'], '- 하나  \n  x\n  - 둘\n- 셋\n']
+] as const) {
+  test('Enter on a parent label keeps its branch tight — ' + position, async() => {
+    const { app, page, filePath } = await launchWithMarkdown('- 하나\n  - 둘\n- 셋\n')
+    try {
+      await page.locator('.mu-paragraph-content').first().click()
+      for (const key of keys) await page.keyboard.press(key)
+      await page.keyboard.press('x')
+      await expect(page.locator('ul.mu-tight-list')).toHaveCount(2)
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('Enter on a newly indented empty item outdents once then exits the list', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- 하나\n')
+  try {
+    await page.locator('.mu-paragraph-content').first().click()
+    for (const key of ['End', 'Enter', 'Tab']) await page.keyboard.press(key)
+    await expect(page.locator('.mu-container ul ul li')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.mu-container ul')).toHaveCount(1)
+    await expect(page.locator('.mu-container ul.mu-tight-list > li')).toHaveCount(2)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('x')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('- 하나\n\nx\n')
+  } finally {
+    await app.close()
+  }
+})

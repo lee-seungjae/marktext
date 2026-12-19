@@ -428,9 +428,17 @@ class ParagraphContent extends Format {
         event.stopPropagation();
 
         const { text, parent, muya } = this;
-        const { start, end } = this.getCursor()!;
         const listItem = parent!.parent!;
-        const list = listItem!.parent! as BulletList | OrderList | TaskList;
+        const list = listItem.parent! as BulletList | OrderList | TaskList;
+        const githubLabel = muya.options.githubFormatting && parent!.isFirstChild();
+
+        if (githubLabel && !text && parent!.isOnlyChild()) {
+            const type = this._getUnindentType();
+            if (type != null)
+                return this._unindentListItem(type);
+        }
+        if (githubLabel && (text || !parent!.isOnlyChild()))
+            return this._splitListLabel();
 
         if (text.length === 0) {
             if (parent!.isOnlyChild()) {
@@ -524,32 +532,45 @@ class ParagraphContent extends Format {
                 newListItem.firstContentInDescendant().setCursor(0, 0);
             }
         }
-        else {
-            if (parent!.isOnlyChild()) {
-                this.text = text.substring(0, start.offset);
-                const paragraphChild: IParagraphState = {
-                    name: 'paragraph',
-                    text: text.substring(end.offset),
-                };
-                const newNodeState: IListItemState | ITaskListItemState
-                    = listItem.blockName === 'task-list-item'
-                        ? { name: 'task-list-item', meta: { checked: false }, children: [paragraphChild] }
-                        : { name: 'list-item', children: [paragraphChild] };
-
-                const newListItem = ScrollPage.loadBlock(newNodeState.name).create(
-                    muya,
-                    newNodeState,
-                );
-
-                list.insertAfter(newListItem, listItem);
-
-                this.update();
-                newListItem.firstContentInDescendant().setCursor(0, 0, true);
-            }
-            else {
-                super.enterHandler(event);
-            }
+        else if (parent!.isOnlyChild()) {
+            this._splitListLabel();
         }
+        else {
+            super.enterHandler(event);
+        }
+    }
+
+    private _splitListLabel() {
+        const github = this.muya.options.githubFormatting;
+        const { text, muya } = this;
+        const { start, end } = this.getCursor()!;
+        const item = this.parent!.parent!;
+        const list = item.parent!;
+        // Insert before the original to keep its checkbox and descendants.
+        const before = github && start.offset === 0;
+        const suffix = text.substring(end.offset);
+        this.text = before ? suffix : text.substring(0, start.offset);
+        const label: IParagraphState = { name: 'paragraph', text: before ? '' : suffix };
+        const sibling: IListItemState | ITaskListItemState = item.blockName === 'task-list-item'
+            ? { name: 'task-list-item', meta: { checked: false }, children: [label] }
+            : { name: 'list-item', children: [label] };
+
+        // Only a split within the label transfers the rest of the item.
+        if (github && !before && suffix) {
+            item.forEachAt(1, undefined, (node) => {
+                if (node.isParent()) {
+                    sibling.children.push(node.getState());
+                    node.remove();
+                }
+            });
+        }
+        const block = ScrollPage.loadBlock(sibling.name).create(muya, sibling);
+        if (before)
+            list.insertBefore(block, item);
+        else
+            list.insertAfter(block, item);
+        this.update();
+        block.firstContentInDescendant().setCursor(0, 0, true);
     }
 
     private _matchBlockConversion(event: KeyboardEvent): BlockConversion | null {

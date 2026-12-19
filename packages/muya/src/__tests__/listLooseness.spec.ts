@@ -417,7 +417,7 @@ describe('compact lists in GitHub documents', () => {
 
     it.each([
         ['- 앞\n- 뒤\n', '  뒤', 0, 'Backspace', '- 앞\n\n뒤\n'],
-        ['1. 앞    뒤\n   1. 자식\n', '앞    뒤', 1, 'Enter', '1. 앞\n\n   뒤\n\n   1. 자식\n'],
+        ['1. 앞    뒤\n   1. 자식\n', '앞    뒤', 1, 'Enter', '1. 앞\n2. 뒤\n   1. 자식\n'],
     ] as const)('keeps an indented paragraph in its parent after editing %s', (source, text, offset, key, expected) => {
         const muya = open(source);
         const list = parentAt(muya, [0]);
@@ -698,6 +698,54 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe('- - A\n- B\n  - C\n  - D\n- E\n');
     });
 
+    it.each([
+        ['- 하나\n  - 둘\n- 셋\n', 0, '- \n- 하나\n  - 둘\n- 셋\n'],
+        ['- 하나\n  - 둘\n- 셋\n', 1, '- 하\n- 나\n  - 둘\n- 셋\n'],
+        ['- 하나\n  - 둘\n- 셋\n', 2, '- 하나\n  - 둘\n- \n- 셋\n'],
+        ['9. 하나\n   - 둘\n10. 셋\n', 0, '9. \n10. 하나\n    - 둘\n11. 셋\n'],
+        ['- [x] 하나\n  - 둘\n', 0, '- [ ] \n- [x] 하나\n  - 둘\n'],
+        ['- [x] 하나\n  - 둘\n', 1, '- [x] 하\n- [ ] 나\n  - 둘\n'],
+        ['- [x] 하나\n  - 둘\n', 2, '- [x] 하나\n  - 둘\n- [ ] \n'],
+        ['- [x] 하나\n', 0, '- [ ] \n- [x] 하나\n'],
+        ['> - 하나\n>   - 둘\n', 2, '> - 하나\n>   - 둘\n> - \n'],
+        ['- &nbsp;\n  - 둘\n', 0, '- \n- &nbsp;\n  - 둘\n'],
+    ] as const)('splits a list label in %s at %i without loosening it', (source, offset, expected) => {
+        const muya = open(source);
+        const label = muya.editor.scrollPage!.firstContentInDescendant()!;
+        label.setCursor(offset, offset, true);
+        label.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe(offset === 1 ? '나' : '');
+        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(0);
+        // Reopening refreshes the original orderMarker metadata after renumbering.
+        const parsed = new MarkdownToState(muya.options).generate(expected);
+        expect(new ExportMarkdown(muya.options).generate(parsed)).toBe(expected);
+        expect(muya.domNode.querySelector('ul:not(.mu-tight-list), ol:not(.mu-tight-list)')).toBeNull();
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it.each([
+        ['- 앞\n  - &nbsp;\n- 뒤\n', '- 앞\n- \n- 뒤\n'],
+        ['1. 앞\n   1. &nbsp;\n2. 뒤\n', '1. 앞\n2. \n3. 뒤\n'],
+        ['- [x] 앞\n  - [ ] \n- [ ] 뒤\n', '- [x] 앞\n- [ ] \n- [ ] 뒤\n'],
+    ])('outdents an empty child on Enter in %s', (source, expected) => {
+        const muya = open(source);
+        const child = parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!;
+        child.setCursor(0, 0, true);
+        child.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe('');
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
     it('keeps the nested checklist under its own label when splitting an empty parent', () => {
         const source = '- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
         const muya = open(source);
@@ -705,7 +753,7 @@ describe('compact lists in GitHub documents', () => {
         label.setCursor(0, 0, true);
         label.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
         muya.flush();
-        const expected = '- [x] \n- [ ] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
+        const expected = '- [ ] \n- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
         expect(muya.getMarkdown(true)).toBe(expected);
         expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
         muya.undo();

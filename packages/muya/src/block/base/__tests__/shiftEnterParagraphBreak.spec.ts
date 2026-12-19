@@ -86,6 +86,16 @@ function caret(muya: Muya): { text: string; offset: number } {
 }
 
 describe('shift+Enter that would leave an empty line breaks the paragraph', () => {
+    it.each([[1, 3], [3, 1]])('collapses the replaced range %i → %i before the next input', async (from, to) => {
+        const muya = bootMuya('가나다라마바사\n');
+        const block = contentByText(muya, '가나다라마바사');
+        placeCaret(muya, block, from, to);
+        await pressShiftEnter(muya);
+        expect(block.text).toBe('가\n라마바사');
+        const cursor = block.getCursor()!;
+        expect([cursor.start.offset, cursor.end.offset]).toEqual([2, 2]);
+    });
+
     it('turns a second Shift+Enter at the end into a new empty paragraph', async () => {
         const muya = bootMuya('abc\n');
         placeCaret(muya, contentByText(muya, 'abc'), 3);

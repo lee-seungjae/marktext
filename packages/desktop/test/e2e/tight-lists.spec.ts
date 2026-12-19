@@ -336,3 +336,20 @@ test('duplicating a list joins the copy and keeps the caret at the start of its 
     await app.close()
   }
 })
+
+test('typing after Shift+Enter replaces only the selected part of a list item', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- 가나다라마바사\n  - 자식\n- 다음\n')
+  try {
+    const paragraphs = page.locator('.mu-paragraph-content')
+    await paragraphs.first().click()
+    for (const key of ['Home', 'ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+Enter'])
+      await page.keyboard.press(key)
+    await page.keyboard.insertText('한')
+    await expect(paragraphs).toHaveText(['가\n한라마바사', '자식', '다음'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', ''))
+      .toBe('- 가  \n  한라마바사\n  - 자식\n- 다음\n')
+  } finally {
+    await app.close()
+  }
+})

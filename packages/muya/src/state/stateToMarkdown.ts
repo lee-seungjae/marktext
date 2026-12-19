@@ -165,6 +165,13 @@ export default class ExportMarkdown {
                 this._serializeListItemBlock(state, result, indent, listIndent, previousState === undefined);
             }
             else {
+                // A split can leave spaces before a new paragraph. At a
+                // list boundary they can absorb it into the preceding item
+                // or turn a continuation paragraph into indented code.
+                if (this._options.githubParagraphBreaks && state.name === 'paragraph' && previousState
+                    && (isAnyListState(previousState) || this._listType.length > 0) && /^[ \t]+\S/.test(state.text)) {
+                    state = { ...state, text: state.text.replace(/^[ \t]+/, '') };
+                }
                 const prepared = this._prepareBlockBoundary(state, previousState, isTightItem);
                 state = prepared.state;
                 this._serializeSimpleBlock(state, result, indent, prepared.separation);

@@ -415,6 +415,26 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe('- 새글\n  - 자식\n');
     });
 
+    it.each([
+        ['- 앞\n- 뒤\n', '  뒤', 0, 'Backspace', '- 앞\n\n뒤\n'],
+        ['1. 앞    뒤\n   1. 자식\n', '앞    뒤', 1, 'Enter', '1. 앞\n\n   뒤\n\n   1. 자식\n'],
+    ] as const)('keeps an indented paragraph in its parent after editing %s', (source, text, offset, key, expected) => {
+        const muya = open(source);
+        const list = parentAt(muya, [0]);
+        const block = key === 'Backspace' ? list.lastContentInDescendant()! : list.firstContentInDescendant()!;
+        block.text = text;
+        block.setCursor(offset, offset, true);
+        muya.flush();
+        const before = muya.getState();
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
     it('restores authored spacing on undo even when metadata keys move', () => {
         const raw = '- 앞\n  - 자식\n\n- 뒤\n  - 다음\n\n끝\n';
         const muya = open(raw);

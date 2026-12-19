@@ -345,6 +345,24 @@ export class MarkdownToState {
             }
 
             case 'heading': {
+                // A lone dash under a list label is a Setext underline in
+                // GFM. In the editor, treat it like a newly indented blank
+                // bullet. Marked trims the marker's trailing space at EOF.
+                const item = parentList[1]?.at(-1);
+                if (this._options.githubFormatting && this._options.githubParagraphBreaks
+                    && (item?.name === 'list-item' || item?.name === 'task-list-item')
+                    && !parentList[0].length && token.headingStyle === 'setext'
+                    && /^[^\n]+\n-[ \t]*\n*$/.test(token.raw)) {
+                    parentList[0].push(
+                        { name: 'paragraph', text: token.text },
+                        {
+                            name: 'bullet-list',
+                            meta: { marker: '-', loose: false },
+                            children: [{ name: 'list-item', children: [{ name: 'paragraph', text: '' }] }],
+                        },
+                    );
+                    break;
+                }
                 parentList[0].push(this._buildHeadingState(token));
                 break;
             }

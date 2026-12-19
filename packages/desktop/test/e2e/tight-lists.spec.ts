@@ -484,3 +484,26 @@ test('Enter on a newly indented empty item outdents once then exits the list', a
     await app.close()
   }
 })
+
+for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
+  test(key + ' reaches a bare nested bullet loaded from disk', async() => {
+    const source = '- alpha\n  - \n' + (key === 'Enter' ? '' : '- charlie\n')
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const paragraphs = page.locator('.mu-container .mu-paragraph-content')
+      const child = page.locator('.mu-container ul ul .mu-paragraph-content')
+      await expect(child).toHaveCount(1)
+      await expect(child).toHaveText('')
+      const start = key === 'Enter' ? child : key === 'ArrowDown' ? paragraphs.first() : paragraphs.last()
+      await start.click()
+      await page.keyboard.press('Home')
+      await page.keyboard.press(key)
+      await page.keyboard.press('x')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      const expected = key === 'Enter' ? '- alpha\n- x\n' : '- alpha\n  - x\n- charlie\n'
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+    } finally {
+      await app.close()
+    }
+  })
+}

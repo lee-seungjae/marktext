@@ -392,6 +392,32 @@ describe('list looseness across editing and history', () => {
 describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
+    it.each([
+        ['- alpha\n  - \n', '- alpha\n- \n'],
+        ['- alpha\n  - \n- charlie\n', '- alpha\n- \n- charlie\n'],
+        ['- alpha\n  -', '- alpha\n- '],
+    ])('loads a bare child like an explicit empty child in %j', (source, expected) => {
+        const muya = open(source);
+        const explicit = source.replace(/\n {2}- */, '\n  - &nbsp;');
+        expect(muya.getState()).toEqual(open(explicit).getState());
+        expect(muya.getMarkdown(true)).toBe(source);
+        const child = parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!;
+        child.setCursor(0, 0, true);
+        child.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it('keeps Setext headings outside the single-dash list exception', () => {
+        expect(open('alpha\n-\n').getState()[0].name).toBe('setext-heading');
+        for (const muya of [open('- alpha\n  ---\n'), open('- alpha\n  =\n'), boot('- alpha\n  - \n')])
+            expect((muya.getState()[0] as TList).children[0].children[0].name).toBe('setext-heading');
+    });
+
     it.each(['- ', '1. '])('avoids indented code when splitting %s before four spaces', (marker) => {
         const source = `${marker}앞    뒤\n`;
         const muya = open(source);

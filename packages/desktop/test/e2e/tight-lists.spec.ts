@@ -305,7 +305,11 @@ for (const via of ['marker', 'menu']) {
       const lists = page.locator('.mu-container ul')
       const paragraphs = page.locator('.mu-paragraph-content')
       await paragraphs.nth(1).click()
-      await page.keyboard.press('Home')
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+      expect(await paragraphs.nth(1).evaluate((label) => {
+        const selection = window.getSelection()
+        return label.contains(selection?.focusNode ?? null) && selection?.focusOffset === 0
+      })).toBe(true)
       if (via === 'marker') await page.keyboard.type('- ')
       else await clickMenuById(app, 'bulletListMenuItem')
       await expect(lists).toHaveCount(1)

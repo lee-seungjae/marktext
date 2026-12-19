@@ -8,7 +8,7 @@ on:
       - 'pnpm-lock.yaml'
   push:
     branches:
-      - develop
+      - github-editing
     paths:
       - 'package.json'
       - 'pnpm-lock.yaml'

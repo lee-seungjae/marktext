@@ -2,7 +2,7 @@ name: Deploy website
 
 on:
   push:
-    branches: [develop]
+    branches: [github-editing]
     paths:
       - 'packages/website/**'
       - 'pnpm-lock.yaml'
@@ -71,9 +71,8 @@ jobs:
       - name: Smoke-test Worker runtime
         run: pnpm --filter marktext-website run cf:smoke
 
-      # ---- Production deploy: develop push ----
       - name: Deploy (production)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/github-editing'
         run: pnpm --filter marktext-website exec wrangler deploy
 
       # ---- Preview deploy: pull_request ----
@@ -102,7 +101,7 @@ jobs:
 
           if [ $upload_status -ne 0 ] && grep -q "Could not route to" upload.log; then
             echo "result=not-bootstrapped" >> "$GITHUB_OUTPUT"
-            echo "::warning::Worker 'marktext-website' is not bootstrapped yet. Merge this PR to develop to create it; subsequent PRs will get real preview URLs."
+            echo "::warning::Worker 'marktext-website' is not bootstrapped yet. Merge this PR to github-editing to create it; subsequent PRs will get real preview URLs."
             exit 0
           fi
           if [ $upload_status -ne 0 ]; then
@@ -167,4 +166,4 @@ jobs:
           message: |
             **Website preview not generated** — the `marktext-website` Worker does not exist on Cloudflare yet.
 
-            The build itself succeeded. Merge this PR to `develop` to create the Worker; subsequent PRs will get a real preview URL automatically.
+            The build itself succeeded. Merge this PR to `github-editing` to create the Worker; subsequent PRs will get a real preview URL automatically.

@@ -138,7 +138,8 @@ function truncateLeafState(
     return { ...leafState, text } as TState;
 }
 
-// Copy only the selected side of a container, including a truncated boundary leaf.
+// Text selections treat tables as whole blocks at any depth. Only the
+// table selection path can slice rows and cells into a valid rectangle.
 function buildPartialContainerState(
     container: Parent,
     leaf: Content,
@@ -146,6 +147,8 @@ function buildPartialContainerState(
     position: 'start' | 'end',
 ): TState {
     const fullState = container.getState() as TState & { children?: TState[] };
+    if (fullState.name === 'table')
+        return fullState;
     const childStates = fullState.children;
     if (childStates == null)
         return truncateLeafState(fullState, leaf, offset, position);
@@ -181,6 +184,8 @@ function buildRangeContainerState(
     endOffset: number,
 ): TState {
     const fullState = container.getState() as TState & { children?: TState[] };
+    if (fullState.name === 'table')
+        return fullState;
     const childStates = fullState.children;
     if (childStates == null) {
         // A leaf-text block with both boundaries in the same content leaf:

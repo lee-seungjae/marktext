@@ -169,3 +169,24 @@ it('joins the end item into a deeper start item with all surviving children', ()
     muya.editor.clipboard.cutHandler();
     expect(muya.getMarkdown()).toBe('- P\n  - AB\n    - C\n    - D\n- Q\n');
 });
+
+describe('text selections across nested tables', () => {
+    it.each(['- label\n  ', '> label\n> '])('keeps a rectangular table inside %s', (prefix) => {
+        const indent = prefix.slice(prefix.indexOf('\n') + 1);
+        const table = ['| aa | bb |', '| --- | --- |', '| cc | dd |'].join(`\n${indent}`);
+        const muya = bootMuya(`${prefix}${table}\n`);
+        const label = muya.editor.scrollPage!.firstContentInDescendant()!;
+        const aa = label.nextContentInContext()!;
+        const bb = aa.nextContentInContext()!;
+        const cc = bb.nextContentInContext()!;
+        expect([aa.text, bb.text, cc.text]).toEqual(['aa', 'bb', 'cc']);
+
+        stubCrossSelection(muya, aa, 0, label, 1, SelectionDirection.BACKWARD);
+        expect(muya.editor.clipboard.getClipboardData().text).toContain('dd');
+
+        stubCrossSelection(muya, bb, 1, cc, 0);
+        const { text } = muya.editor.clipboard.getClipboardData();
+        expect(text.match(/aa|bb|cc|dd/g)).toEqual(['aa', 'bb', 'cc', 'dd']);
+        expect(text).not.toContain('label');
+    });
+});

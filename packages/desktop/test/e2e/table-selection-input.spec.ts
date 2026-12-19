@@ -1,0 +1,85 @@
+import { expect, test } from '@playwright/test'
+import { launchWithMarkdown, sendIpcToRenderer } from './helpers'
+
+const markdown = '| alpha | bravo |\n| --- | --- |\n| charlie | delta |\n'
+
+test('table selection supports typing, IME cancellation and Select All escalation', async() => {
+  const { app, page } = await launchWithMarkdown(markdown)
+  try {
+    const cells = page.locator('td.mu-table-cell')
+    const selected = page.locator('.mu-table-cell-selected')
+    const selectAll = () => page.keyboard.press('ControlOrMeta+a')
+    await cells.first().click()
+    await page.keyboard.press('Home')
+    await selectAll()
+    await expect(selected).toHaveCount(1)
+    await page.keyboard.type('xy')
+    await expect(cells).toHaveText(['xy', 'bravo', 'charlie', 'delta'])
+
+    await sendIpcToRenderer(app, 'mt::editor-edit-action', 'selectAll')
+    await expect(selected).toHaveCount(1)
+    const ime = await page.context().newCDPSession(page)
+    const compose = (text: string) =>
+      ime.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length
+      })
+    await compose('ㅎ')
+    await compose('')
+    await expect(selected).toHaveCount(1)
+    await expect(cells.first()).toHaveText('xy')
+    await compose('ㅎ')
+    await ime.send('Input.insertText', { text: '한' })
+    await expect(cells.first()).toHaveText('한')
+
+    await selectAll()
+    await expect(selected).toHaveCount(1)
+    await selectAll()
+    await expect(selected).toHaveCount(4)
+    await page.keyboard.press('x')
+    await compose('ㅎ')
+    await ime.send('Input.insertText', { text: '한' })
+    await expect(selected).toHaveCount(4)
+    await expect(cells).toHaveText(['한', 'bravo', 'charlie', 'delta'])
+    await selectAll()
+    await expect(selected).toHaveCount(0)
+    await page.keyboard.press('z')
+    await expect(page.locator('.mu-paragraph-content')).toHaveText('z')
+  } finally {
+    await app.close()
+  }
+})
+
+test('Tab and Shift+Tab enter opposite corners after a diagonal drag', async() => {
+  const { app, page } = await launchWithMarkdown(markdown)
+  try {
+    const cells = page.locator('td.mu-table-cell')
+    const selected = page.locator('.mu-table-cell-selected')
+    await cells.nth(1).click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await expect(selected).toHaveCount(1)
+    await page.keyboard.press('Shift+Tab')
+    await expect(selected).toHaveCount(0)
+    await page.keyboard.press('y')
+    await expect(cells.nth(1)).toHaveText('ybravo')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('z')
+    await expect(cells.nth(2)).toHaveText('zcharlie')
+
+    for (const key of ['Escape', 'Tab', 'Shift+Tab']) {
+      await cells.nth(2).hover()
+      await page.mouse.down()
+      await cells.nth(1).hover()
+      await page.mouse.up()
+      await expect(selected).toHaveCount(4)
+      await page.keyboard.press(key)
+      await expect(selected).toHaveCount(0)
+      await expect(page.locator('.mu-editor')).toBeFocused()
+      if (key !== 'Escape') await page.keyboard.press('x')
+    }
+    await expect(cells).toHaveText(['xalpha', 'ybravo', 'zcharlie', 'xdelta'])
+  } finally {
+    await app.close()
+  }
+})

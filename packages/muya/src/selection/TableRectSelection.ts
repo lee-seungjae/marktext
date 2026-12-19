@@ -85,6 +85,32 @@ class TableRectSelection {
         return this.hasSelection && this._anchor!.cell === this._focus!.cell;
     }
 
+    // A rectangle has no live caret. Use reading order regardless of drag direction.
+    enterCell(last = false) {
+        if (!this.hasSelection || !this._anchor || !this._focus)
+            return;
+        const edge = last ? Math.max : Math.min;
+        const row = edge(this._anchor.row, this._focus.row);
+        const column = edge(this._anchor.column, this._focus.column);
+        const content = this._table?.cellAt(row, column)?.firstChild;
+        if (!content?.isContent())
+            return;
+        this.clear();
+        content.setCursor(0, 0, true);
+        return content;
+    }
+
+    replaceSingleCell(text: string): void {
+        if (!this.isSingleCellSelected() || !text)
+            return;
+        const content = this._anchor!.cell.firstChild;
+        if (!content?.isContent())
+            return;
+        this.clear();
+        content.text = text;
+        content.setCursor(text.length, text.length, true);
+    }
+
     isWholeTableSelected(): boolean {
         if (!this.hasSelection)
             return false;

@@ -290,7 +290,7 @@ export class Editor {
     private _activeContentBlock: Nullable<Content> = null;
     private _inputSelection: Nullable<TSelectionState> | undefined;
     private _isComposing = false;
-    private _rangeComposition: { selection: TSelectionState; revision: number } | null = null;
+    private _rangeComposition: { selection: TSelectionState; revision: number; cell?: Content } | null = null;
 
     constructor(private _muya: Muya) {
         const state = _muya.options.json || _muya.options.markdown || '';
@@ -368,6 +368,50 @@ export class Editor {
             range.extend(label.domNode, 0);
     }
 
+    private _handleTableKey(event: KeyboardEvent, inCell = false): boolean {
+        if (event.defaultPrevented || event.isComposing || event.altKey)
+            return false;
+
+        const table = this.selection.table;
+        if (event.metaKey || event.ctrlKey) {
+            if (event.shiftKey || event.key.toLowerCase() !== 'a' || (!table.hasSelection && !inCell))
+                return false;
+            event.preventDefault();
+            this.selection.selectAll();
+            return true;
+        }
+        if (!table.hasSelection || (event.key !== 'Tab' && event.key !== 'Escape'))
+            return false;
+        event.preventDefault();
+        if (event.key === 'Tab')
+            table.enterCell(event.shiftKey);
+        else
+            table.clear();
+        return true;
+    }
+
+    private _startComposition() {
+        this._normalizeTaskSelection();
+        this._inputSelection = this.selection.getSelectionState();
+        this._isComposing = true;
+        const range = this.selection.getTextSelection();
+        if (this._inputSelection && this.selection.table.hasSelection && this._muya.canMutate) {
+            // Give the IME a temporary native caret. Discard its DOM edits
+            // and apply only the committed text to the original rectangle.
+            const cell = this.selection.table.enterCell();
+            if (cell)
+                this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision, cell };
+        }
+        else if (this._inputSelection && range && document.getSelection()?.isCollapsed === false
+            && range.anchor.block.blockName === 'paragraph.content'
+            && range.focus.block.blockName === 'paragraph.content' && this._muya.canMutate) {
+            // Chromium deletes selected text even on IME cancellation within
+            // a single paragraph. Defer replacement until commit.
+            this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision };
+            document.getSelection()?.collapseToStart();
+        }
+    }
+
     private _dispatchEvents() {
         const { domNode } = this._muya;
 
@@ -380,8 +424,14 @@ export class Editor {
             }
             if (this._muya.isReadOnly || this._isComposing)
                 return;
-            if (event instanceof InputEvent && event.inputType === 'insertText')
+            if (event instanceof InputEvent && event.inputType === 'insertText') {
+                if (this.selection.table.hasSelection && event.cancelable) {
+                    event.preventDefault();
+                    this.transact(() => this.selection.table.replaceSingleCell(event.data ?? ''), true);
+                    return;
+                }
                 this._normalizeTaskSelection();
+            }
             this.transactions.flush();
             this._inputSelection = this.selection.getSelectionState();
         }, true);
@@ -389,13 +439,18 @@ export class Editor {
         const eventHandler = (event: Event) => {
             if (this._rangeComposition) {
                 if (event.type === 'compositionend') {
-                    const { selection, revision } = this._rangeComposition;
+                    const { selection, revision, cell } = this._rangeComposition;
                     this._rangeComposition = null;
                     if (revision !== this.jsonState.revision || this._muya.isReadOnly)
                         return;
+                    cell?.update();
                     this._restoreSelection(selection);
-                    if (event instanceof CompositionEvent && event.data)
-                        this.clipboard.replaceSelectionWithText(event.data);
+                    if (event instanceof CompositionEvent && event.data) {
+                        if (cell)
+                            this.selection.table.replaceSingleCell(event.data);
+                        else
+                            this.clipboard.replaceSelectionWithText(event.data);
+                    }
                 }
                 return;
             }
@@ -411,6 +466,10 @@ export class Editor {
             const selectionResult = this.selection.getTextSelection();
             const anchorBlock = selectionResult?.anchor.block;
             const isSelectionInSameBlock = selectionResult?.isSelectionInSameBlock;
+            if (event.type === 'keydown' && event instanceof KeyboardEvent && !this._isComposing
+                && this._handleTableKey(event, isSelectionInSameBlock && anchorBlock?.blockName === 'table.cell.content')) {
+                return;
+            }
             // Fix issue that language input can not get focus when it's empty(Firefox only)
             if (
                 event.type === 'click'
@@ -452,26 +511,15 @@ export class Editor {
             fromEvent(domNode, 'compositionend'),
             fromEvent(domNode, 'compositionstart'),
         ).subscribe((event) => {
-            if (event.type === 'compositionstart') {
-                this._normalizeTaskSelection();
-                this._inputSelection = this.selection.getSelectionState();
-                this._isComposing = true;
-                const range = this.selection.getTextSelection();
-                if (this._inputSelection && range && document.getSelection()?.isCollapsed === false
-                    && range.anchor.block.blockName === 'paragraph.content'
-                    && range.focus.block.blockName === 'paragraph.content' && this._muya.canMutate) {
-                    // Chromium deletes selected text even on IME cancellation within
-                    // a single paragraph. Defer replacement until commit.
-                    this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision };
-                    document.getSelection()?.collapseToStart();
-                }
-            }
+            if (event.type === 'compositionstart')
+                this._startComposition();
             const consumesInput = event.type === 'input' || event.type === 'compositionend';
             const selection = consumesInput && this._inputSelection !== undefined
                 ? this._inputSelection
                 : this.selection.getSelectionState();
             try {
-                this.transact(() => eventHandler(event), isTabKey(event) || isIndentShortcut(event), selection);
+                const isolated = isTabKey(event) || isIndentShortcut(event) || !!this._rangeComposition?.cell;
+                this.transact(() => eventHandler(event), isolated, selection);
             }
             finally {
                 if (event.type === 'compositionend')

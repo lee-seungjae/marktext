@@ -159,3 +159,44 @@ describe('track C — keydown over a frozen table rect (two-stage, muyajs parity
         expect(table.columnCount).toBe(3);
     });
 });
+
+describe('typing and navigation over selected table cells', () => {
+    const markdown = '| alpha | bravo | extra |\n| --- | --- | --- |\n| charlie | delta | more |\n';
+
+    function typeText(muya: Muya, data: string) {
+        const event = new InputEvent('beforeinput', { inputType: 'insertText', data, bubbles: true, cancelable: true });
+        muya.domNode.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+    }
+
+    it('replaces only the selected cell and restores it on undo', async () => {
+        const muya = bootMuya(markdown);
+        muya.editor.selection.table.selectSingleCell(firstTable(muya).cellAt(1, 1)!);
+        typeText(muya, '한글');
+        await tick();
+        expect(cellDom(firstTable(muya), 1, 1).textContent).toBe('한글');
+        expect(muya.editor.selection.table.hasSelection).toBe(false);
+        expect(muya.getMarkdown()).toContain('charlie');
+        muya.undo();
+        await tick();
+        expect(cellDom(firstTable(muya), 1, 1).textContent).toBe('delta');
+        muya.redo();
+        await tick();
+        expect(cellDom(firstTable(muya), 1, 1).textContent).toBe('한글');
+    });
+
+    it.each([false, true])('ignores typing then enters the rectangle in reading order (shift=%s)', (shiftKey) => {
+        const muya = bootMuya(markdown);
+        const table = firstTable(muya);
+        const original = muya.getMarkdown();
+        dragSelect(table, 1, 1, 0, 2);
+        typeText(muya, 'x');
+        expect(muya.getMarkdown()).toBe(original);
+        expect(muya.editor.selection.table.hasSelection).toBe(true);
+        const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+        muya.domNode.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(muya.editor.selection.table.hasSelection).toBe(false);
+        expect(muya.editor.selection.getTextSelection()?.anchor.block.text).toBe(shiftKey ? 'more' : 'bravo');
+    });
+});

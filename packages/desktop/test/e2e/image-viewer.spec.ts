@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import type { ElectronApplication, Page } from 'playwright'
 import {
+  clickMenuById,
   launchWithMarkdown,
   getMarkdownContent,
   expectNoRendererErrors,
@@ -205,6 +207,55 @@ test('arrows also exit an image selected with Backspace', async() => {
     await page.keyboard.insertText('앞')
     await expect(page.locator('.mu-paragraph-content')).toContainText('앞')
     expect(await getMarkdownContent(page, app)).toBe(`앞${raw}`)
+  } finally {
+    await app.close()
+  }
+})
+
+for (const gap of ['', '\n\n', '  \n']) {
+  test(`vertical arrows visit the text next to a centered image with gap ${JSON.stringify(gap)}`, async() => {
+    const image = `<img src="${SVG_DATA_URI}" alt="사진" data-align="center" />`
+    const { app, page } = await launchWithMarkdown(`첫 문단\n\n바로 위${gap}${image}${gap}바로 아래\n\n끝 문단`)
+    try {
+      await selectImage(page)
+      await page.keyboard.press('ArrowUp')
+      await page.keyboard.insertText('!')
+      await expect(page.locator('.mu-paragraph-content').filter({ hasText: '바로 위!' })).toHaveCount(1)
+      await selectImage(page)
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.insertText('?')
+      await expect(page.locator('.mu-paragraph-content').filter({ hasText: '?바로 아래' })).toHaveCount(1)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('centering a picture separates its paragraph on disk and undoes as one edit', async() => {
+  const source = `첫 문단\n\n바로 위![사진](${SVG_DATA_URI})바로 아래\n`
+  const { app, page, filePath } = await launchWithMarkdown(source)
+  try {
+    const save = async() => {
+      await clickMenuById(app, 'fileSaveMenuItem')
+    }
+    const read = () => readFileSync(filePath, 'utf8').replaceAll('\r', '')
+    await selectImage(page)
+    await page.locator('.mu-image-toolbar .item.center').click()
+    await expect(page.locator('.mu-inline-image.center')).toHaveCount(1)
+    await save()
+    await expect.poll(read).toMatch(/^첫 문단\n\n바로 위\n\n<img [^>]+data-align="center"[^>]*>\n\n바로 아래\n$/)
+    const saved = read()
+    await clickMenuById(app, 'undoMenuItem')
+    await save()
+    await expect.poll(read).toBe(source)
+    await clickMenuById(app, 'redoMenuItem')
+    await save()
+    await expect.poll(read).toBe(saved)
+    await selectImage(page)
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.insertText('!')
+    await save()
+    await expect.poll(read).toBe(saved.replace('바로 위', '바로 위!'))
   } finally {
     await app.close()
   }

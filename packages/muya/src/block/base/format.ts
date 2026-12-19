@@ -491,6 +491,27 @@ class Format extends Content {
         this.update();
     }
 
+    private _isolateAlignedImage(start: number, end: number) {
+        const paragraph = this.parent;
+        if (!this.muya.options.githubParagraphBreaks || paragraph?.blockName !== 'paragraph' || !paragraph.isOutMostBlock)
+            return false;
+
+        // Splitting a nested image would leave its link or emphasis delimiters
+        // in different paragraphs.
+        const tokens = parseInline(this.text, { labels: this.inlineEngine.labels, options: this.muya.options });
+        if (!tokens.some(token => isImageToken(token) && token.range.start === start && token.range.end === end))
+            return false;
+
+        const before = this.text.slice(0, start).replace(/\n$/, '');
+        const after = this.text.slice(end).replace(/^\n/, '');
+        const create = (text: string) => ScrollPage.loadBlock('paragraph').create(this.muya, { name: 'paragraph', text });
+        if (before)
+            paragraph.parent!.insertBefore(create(before), paragraph);
+        if (after)
+            paragraph.parent!.insertAfter(create(after), paragraph);
+        return true;
+    }
+
     updateImage(
         { token }: IImageInfo,
         attrName: string,
@@ -513,8 +534,10 @@ class Format extends Content {
         }
         imageText = imageText.trim();
         imageText += ' />';
-        this.text
-            = oldText.substring(0, start) + imageText + oldText.substring(end);
+        const separate = attrName === 'data-align' && ['left', 'center', 'right'].includes(attrValue)
+            && this._isolateAlignedImage(start, end);
+        const imageStart = separate ? 0 : start;
+        this.text = separate ? imageText : oldText.substring(0, start) + imageText + oldText.substring(end);
 
         this.update();
 
@@ -522,8 +545,8 @@ class Format extends Content {
             kind: SelectionType.IMAGE,
             path: contentPath(this),
             range: {
-                start,
-                end: start + imageText.length,
+                start: imageStart,
+                end: imageStart + imageText.length,
             },
             raw: imageText,
         });

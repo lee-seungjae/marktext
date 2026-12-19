@@ -119,6 +119,20 @@ class ImageSelection {
         const up = event.key === 'ArrowUp';
         const { start, end } = token.range;
         const newline = up ? block.text.lastIndexOf('\n', start - 1) : block.text.indexOf('\n', end);
+        // Aligned images occupy a separate row even when the Markdown
+        // surrounding them has no line break.
+        const align = token.attrs['data-align'];
+        if (align === 'center' || align === 'left' || align === 'right') {
+            const line = up
+                ? block.text.slice(newline + 1, start)
+                : block.text.slice(end, newline < 0 ? undefined : newline);
+            if (line.trim()) {
+                const offset = up ? start : end;
+                block.setCursor(offset, offset, true);
+                return;
+            }
+        }
+
         if (newline >= 0) {
             const offset = up ? newline : newline + 1;
             block.setCursor(offset, offset, true);

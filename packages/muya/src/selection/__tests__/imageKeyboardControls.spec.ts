@@ -98,3 +98,19 @@ it.each([
     expect(selection?.focus.offset).toBe(offset);
     expect(muya.getMarkdown()).toBe(markdown);
 });
+
+for (const align of ['left', 'center', 'right']) {
+    it.each(['ArrowUp', 'ArrowDown'])(`visits adjacent text before crossing a paragraph on %s with ${align} alignment`, (key) => {
+        const image = `<img src="https://example.com/image.png" data-align="${align}" />`;
+        const line = `위${image}아래`;
+        const muya = bootMuya(`첫 문단\n\n${line}\n\n끝 문단`);
+        const wrapper = muya.domNode.querySelector<HTMLElement>('.mu-inline-image')!;
+        wrapper.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        document.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        const selection = muya.editor.selection.getTextSelection();
+        expect(selection?.focus.block.text).toBe(line);
+        expect(selection?.focus.offset).toBe(key === 'ArrowUp' ? 1 : 1 + image.length);
+    });
+}

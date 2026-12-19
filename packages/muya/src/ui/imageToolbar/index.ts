@@ -161,7 +161,7 @@ export class ImageToolBar extends BaseFloat {
             case 'center':
                 // fall through
             case 'right': {
-                this._block!.updateImage(this._imageInfo!, 'data-align', item.type);
+                this.muya.transact(() => this._block!.updateImage(this._imageInfo!, 'data-align', item.type));
 
                 return this.hide();
             }

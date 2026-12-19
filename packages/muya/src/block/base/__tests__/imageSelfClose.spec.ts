@@ -33,10 +33,10 @@ afterEach(() => {
         delete (window as Partial<Window>).MUYA_VERSION;
 });
 
-function bootMuya(markdown: string): Muya {
+function bootMuya(markdown: string, githubParagraphBreaks = false): Muya {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const muya = new Muya(host, { markdown } as ConstructorParameters<typeof Muya>[1]);
+    const muya = new Muya(host, { markdown, githubParagraphBreaks } as ConstructorParameters<typeof Muya>[1]);
     muya.init();
     bootedHosts.push(muya.domNode);
     return muya;
@@ -71,5 +71,40 @@ describe('#2505 — aligned/edited images emit a self-closing <img/> (JSX-safe)'
 
         expect(block.text).toMatch(/<img\b[^>]*\/>/);
         expect(block.text).not.toMatch(/<img\b[^>]*[^/]>/);
+    });
+});
+
+describe('aligned images in GitHub paragraphs', () => {
+    const image = '![cat](assets/a.png)';
+
+    it.each([
+        ['앞', '뒤'],
+        ['앞', ''],
+        ['', '뒤'],
+        ['앞  \n', '  \n뒤'],
+        ['', ''],
+    ])('round-trips one image paragraph between %j and %j', (prefix, suffix) => {
+        const muya = bootMuya(prefix + image + suffix, true);
+        const block = firstBlock(muya);
+        for (const align of ['left', 'right', 'center']) {
+            const wrapper = muya.domNode.querySelector<HTMLElement>('.mu-inline-image')!;
+            block.updateImage(getImageInfo(wrapper), 'data-align', align);
+            muya.flush();
+            expect(muya.getSelectionState()?.kind).toBe('image');
+            expect(block.text).toContain(`data-align="${align}"`);
+            expect(muya.getMarkdown(true)).toBe([prefix.trim(), block.text, suffix.trim()].filter(Boolean).join('\n\n'));
+        }
+        const saved = muya.getMarkdown(true);
+        const reopened = bootMuya(saved, true);
+        expect(reopened.getState()).toEqual(muya.getState());
+        expect(reopened.domNode.querySelectorAll('.mu-inline-image')).toHaveLength(1);
+    });
+
+    it.each(['inline', 'width'])('keeps surrounding text inline for %s', (action) => {
+        const muya = bootMuya(`앞${image}뒤`, true);
+        const wrapper = muya.domNode.querySelector<HTMLElement>('.mu-inline-image')!;
+        firstBlock(muya).updateImage(getImageInfo(wrapper), action === 'width' ? 'width' : 'data-align', action === 'width' ? '50' : action);
+        muya.flush();
+        expect(muya.getMarkdown(true)).toMatch(/^앞<img [^>]+>뒤$/);
     });
 });

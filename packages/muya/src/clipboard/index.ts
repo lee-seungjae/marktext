@@ -3,6 +3,7 @@ import type { Muya } from '../muya';
 import type { Nullable } from '../types';
 import type { IClipboardPayload } from './copyData';
 import Format from '../block/base/format';
+import { CLASS_NAMES } from '../config';
 import { classifyInputKind } from '../history';
 import { isClipboardEvent, isInputEvent, isKeyboardEvent } from '../utils';
 import { getBlockClipboardData, getClipboardData, writeClipboardData } from './copyData';
@@ -146,11 +147,20 @@ class Clipboard {
                 return;
 
             const replacement = crossBlockReplacement(event.inputType, event.data);
-            if (replacement == null || document.getSelection()?.isCollapsed !== false)
+            const native = document.getSelection();
+            if (replacement == null || !native || native.isCollapsed || !native.rangeCount)
                 return;
 
-            if (this.selection.getTextSelection()?.isSelectionInSameBlock !== false)
+            const selection = this.selection.getTextSelection();
+            if (!selection)
                 return;
+            if (selection.isSelectionInSameBlock) {
+                // Chromium can detach the editable span when replacing a range
+                // containing a non-editable image, leaving typed text outside it.
+                const images = selection.anchor.block.domNode?.querySelectorAll(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
+                if (!replacement || !images?.length || !Array.from(images).some(image => native.getRangeAt(0).intersectsNode(image)))
+                    return;
+            }
 
             event.preventDefault();
             this.replaceSelectionWithText(replacement);

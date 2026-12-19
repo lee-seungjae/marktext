@@ -515,3 +515,33 @@ test('an empty slash search cannot execute the previous command', async() => {
     await app.close()
   }
 })
+
+test('typing over text and a trailing image preserves the replacement and undo', async() => {
+  const source = '가나 ![sample](missing.png)\n\n다음\n'
+  const { app, page, filePath } = await launchWithMarkdown(source)
+  try {
+    const first = page.locator('.mu-paragraph-content').first()
+    await expect(first.locator('.mu-inline-image')).toHaveCount(1)
+    for (const backward of [true, false]) {
+      await first.locator('.mu-plain-text').first().click()
+      await first.evaluate((node, reverse) => {
+        const text = node.querySelector('.mu-plain-text')?.firstChild
+        const end = node.childNodes.length
+        const selection = window.getSelection()
+        if (!selection || !text) throw new Error('Missing image selection endpoints')
+        if (reverse) selection.setBaseAndExtent(node, end, text, 0)
+        else selection.setBaseAndExtent(text, 0, node, end)
+        document.dispatchEvent(new Event('selectionchange'))
+      }, backward)
+      await page.keyboard.press('x')
+      await expect(first).toHaveText('x')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('x\n\n다음\n')
+      await clickMenuById(app, 'undoMenuItem')
+      await expect(first.locator('.mu-inline-image')).toHaveCount(1)
+      await expect(first).toContainText('가나')
+    }
+  } finally {
+    await app.close()
+  }
+})

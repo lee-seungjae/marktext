@@ -449,7 +449,7 @@ test('cutting and repasting a partial quote through a nested list restores both 
 for (const [position, keys, expected] of [
   ['start', ['Home', 'Enter'], '- x\n- 하나\n  - 둘\n- 셋\n'],
   ['middle', ['Home', 'ArrowRight', 'Enter'], '- 하\n- x나\n  - 둘\n- 셋\n'],
-  ['end', ['End', 'Enter'], '- 하나\n  - 둘\n- x\n- 셋\n'],
+  ['end', ['End', 'Enter'], '- 하나\n  - x\n  - 둘\n- 셋\n'],
   ['hard break', ['End', 'Shift+Enter'], '- 하나  \n  x\n  - 둘\n- 셋\n']
 ] as const) {
   test('Enter on a parent label keeps its branch tight — ' + position, async() => {
@@ -508,20 +508,38 @@ for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
   })
 }
 
-test('Enter then Backspace returns typing to the label before its child tree', async() => {
-  const source = '- alpha\n  - bravo\n    - charlie\n- delta\n'
-  const { app, page, filePath } = await launchWithMarkdown(source)
-  try {
-    const labels = page.locator('.mu-container .mu-paragraph-content')
-    await labels.first().click()
-    for (const key of ['End', 'Enter', 'Backspace', 'x']) await page.keyboard.press(key)
-    await expect(labels).toHaveText(['alphax', 'bravo', 'charlie', 'delta'])
-    await clickMenuById(app, 'fileSaveMenuItem')
-    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(source.replace('alpha', 'alphax'))
-  } finally {
-    await app.close()
-  }
-})
+// The third column records normal Markdown formatting when typing x alone.
+for (const [kind, child, savedChild = child] of [
+  ['nested list', '  - bravo\n    - charlie'],
+  ['numbered list', '  1. bravo'],
+  ['task list', '  - [x] bravo'],
+  ['indented code', '\n      code', '\n      code\n'],
+  ['fenced code', '  ```js\n  code\n  ```'],
+  ['quote', '  > quote'],
+  ['table', '  | a | b |\n  | --- | --- |\n  | c | d |', '  | a   | b   |\n  | --- | --- |\n  | c   | d   |'],
+  ['heading', '  # title'],
+  ['continuation', '\n  continuation', '\n  continuation\n']
+]) {
+  test('Enter then Backspace restores typing before ' + kind, async() => {
+    const source = '- alpha\n' + child + '\n- delta\n'
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const labels = page.locator('.mu-container .mu-paragraph-content')
+      await labels.first().click()
+      await page.keyboard.press('End')
+      await page.keyboard.press('Enter')
+      await expect(page.locator('.mu-container li li .mu-paragraph-content').first()).toHaveText('')
+      await page.keyboard.press('Backspace')
+      await page.keyboard.press('x')
+      await expect(labels.first()).toHaveText('alphax')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      const expected = '- alphax\n' + savedChild + '\n- delta\n'
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+    } finally {
+      await app.close()
+    }
+  })
+}
 
 test('Backspace on an empty child returns typing to the parent label', async() => {
   const { app, page, filePath } = await launchWithMarkdown('- alpha\n  - \n- charlie\n')

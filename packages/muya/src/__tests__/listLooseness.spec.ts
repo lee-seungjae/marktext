@@ -392,6 +392,87 @@ describe('list looseness across editing and history', () => {
 describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
+    it('creates a sibling when the label has no children', () => {
+        const muya = open('- alpha\n- delta\n');
+        const empty = enterAfterAlpha(muya);
+        empty.text = 'x';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- alpha\n- x\n- delta\n');
+    });
+
+    const childCases = [
+        ['bullet-list', '  - bravo\n    - charlie'],
+        ['order-list', '  1. bravo'],
+        ['task-list', '  - [x] bravo'],
+        ['code-block', '\n      code'],
+        ['code-block', '  ```js\n  code\n  ```'],
+        ['block-quote', '  > quote'],
+        ['table', '  | a | b |\n  | --- | --- |\n  | c | d |'],
+        ['atx-heading', '  # heading'],
+        ['paragraph', '\n  continuation'],
+    ] as const;
+
+    function enterAfterAlpha(muya: Muya) {
+        const label = muya.editor.scrollPage!.firstContentInDescendant()!;
+        label.setCursor(5, 5, true);
+        label.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        muya.flush();
+        return muya.editor.selection.getTextSelection()!.focus.block;
+    }
+
+    it.each(childCases)('enters the first child before %s in %j and preserves ownership on reload', (kind, child) => {
+        const source = `- alpha\n${child}\n- delta\n`;
+        const muya = open(source);
+        const original = (muya.getState()[0] as TList).children[0].children[1];
+        const empty = enterAfterAlpha(muya);
+        const nested = parentAt(muya, [0, 'children', 0, 'children', 1]);
+        expect(nested.blockName).toBe(kind.endsWith('-list') ? kind : 'bullet-list');
+        expect(empty === nested.firstContentInDescendant()).toBe(true);
+        expect(empty.text).toBe('');
+        for (const text of ['', 'x']) {
+            if (text)
+                empty.text = text;
+            muya.flush();
+            const md = muya.getMarkdown(true);
+            const reopened = open(md);
+            const outer = reopened.getState()[0] as TList;
+            expect(outer.children).toHaveLength(2);
+            const blocks = outer.children[0].children;
+            expect(blocks[0]).toMatchObject({ name: 'paragraph', text: 'alpha' });
+            const list = blocks[1] as TList;
+            expect(list.name).toBe(nested.blockName);
+            expect(list.children[0].children).toEqual([{ name: 'paragraph', text }]);
+            if (kind.endsWith('-list')) {
+                expect(list.children).toHaveLength(2);
+                expect(list.children[1].children[0]).toMatchObject({ text: 'bravo' });
+                if (list.name === 'task-list')
+                    expect(list.children.map(item => item.meta?.checked)).toEqual([false, true]);
+            }
+            else {
+                expect(list.children).toHaveLength(1);
+                if (original.name === 'code-block')
+                    expect(blocks[2]).toMatchObject({ name: kind, text: original.text, meta: { lang: original.meta.lang } });
+                else
+                    expect(blocks[2]).toEqual(original);
+            }
+            expect(reopened.getMarkdown(true)).toBe(md);
+        }
+    });
+
+    it.each(childCases)('restores the original %s and label caret after Enter then Backspace in %j', (_, child) => {
+        const source = `- alpha\n${child}\n- delta\n`;
+        const muya = open(source);
+        const before = muya.getState();
+        const empty = enterAfterAlpha(muya);
+        empty.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getState()).toEqual(before);
+        const focus = muya.editor.selection.getTextSelection()!.focus;
+        expect(focus.block.text).toBe('alpha');
+        expect(focus.offset).toBe(5);
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
     it.each([
         '- alpha\n  - bravo\n    - charlie\n- delta\n',
         '1. alpha\n   1. bravo\n2. delta\n',
@@ -774,13 +855,13 @@ describe('compact lists in GitHub documents', () => {
     it.each([
         ['- 하나\n  - 둘\n- 셋\n', 0, '- \n- 하나\n  - 둘\n- 셋\n'],
         ['- 하나\n  - 둘\n- 셋\n', 1, '- 하\n- 나\n  - 둘\n- 셋\n'],
-        ['- 하나\n  - 둘\n- 셋\n', 2, '- 하나\n  - 둘\n- \n- 셋\n'],
+        ['- 하나\n  - 둘\n- 셋\n', 2, '- 하나\n  - &nbsp;\n  - 둘\n- 셋\n'],
         ['9. 하나\n   - 둘\n10. 셋\n', 0, '9. \n10. 하나\n    - 둘\n11. 셋\n'],
         ['- [x] 하나\n  - 둘\n', 0, '- [ ] \n- [x] 하나\n  - 둘\n'],
         ['- [x] 하나\n  - 둘\n', 1, '- [x] 하\n- [ ] 나\n  - 둘\n'],
-        ['- [x] 하나\n  - 둘\n', 2, '- [x] 하나\n  - 둘\n- [ ] \n'],
+        ['- [x] 하나\n  - 둘\n', 2, '- [x] 하나\n  - &nbsp;\n  - 둘\n'],
         ['- [x] 하나\n', 0, '- [ ] \n- [x] 하나\n'],
-        ['> - 하나\n>   - 둘\n', 2, '> - 하나\n>   - 둘\n> - \n'],
+        ['> - 하나\n>   - 둘\n', 2, '> - 하나\n>   - &nbsp;\n>   - 둘\n'],
         ['- &nbsp;\n  - 둘\n', 0, '- \n- &nbsp;\n  - 둘\n'],
     ] as const)('splits a list label in %s at %i without loosening it', (source, offset, expected) => {
         const muya = open(source);

@@ -189,6 +189,10 @@ export default class ExportMarkdown {
         let separation: TBlockSeparation = previous
             ? this._blockBoundary.resolve(previous, state, { tightListItem })
             : 'adjacent';
+        // A GFM table can interrupt the label. A blank here would leave the
+        // list loose after removing a temporary child between them.
+        if (tightListItem && this._options.githubParagraphBreaks && previous?.name === 'paragraph' && state.name === 'table')
+            separation = 'adjacent';
         if (separation === 'rewrite-required' && state.name === 'code-block') {
             // Blank lines remain part of indented code. Fence the next
             // block on output to keep two code blocks without mutating state.

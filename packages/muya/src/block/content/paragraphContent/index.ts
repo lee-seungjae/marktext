@@ -538,6 +538,29 @@ class ParagraphContent extends Format {
         const { start, end } = this.getCursor()!;
         const item = this.parent!.parent!;
         const list = item.parent!;
+        const child = this.parent!.next;
+        if (github && text && start.offset === text.length && child) {
+            const label: IParagraphState = { name: 'paragraph', text: '' };
+            if (isListBlock(child)) {
+                const state: IListItemState | ITaskListItemState = child.blockName === 'task-list'
+                    ? { name: 'task-list-item', meta: { checked: false }, children: [label] }
+                    : { name: 'list-item', children: [label] };
+                const first = ScrollPage.loadBlock(state.name).create(muya, state);
+                child.insertBefore(first, child.firstChild as Parent);
+                first.firstContentInDescendant().setCursor(0, 0, true);
+            }
+            else {
+                const state: IBulletListState = {
+                    name: 'bullet-list',
+                    meta: { loose: false, marker: muya.options.bulletListMarker },
+                    children: [{ name: 'list-item', children: [label] }],
+                };
+                const nested = ScrollPage.loadBlock(state.name).create(muya, state);
+                item.insertBefore(nested, child);
+                nested.firstContentInDescendant().setCursor(0, 0, true);
+            }
+            return;
+        }
         // Insert before the original to keep its checkbox and descendants.
         const before = github && start.offset === 0;
         const suffix = text.substring(end.offset);
@@ -750,7 +773,7 @@ class ParagraphContent extends Format {
             // invisible paragraph to the previous item and loosen the list.
             if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()
                 && previousListItem?.isParent()) {
-                // Enter inserts the sibling after the entire child tree, but the caret belongs on its label.
+                // A pre-existing empty sibling can still follow an item with nested lists.
                 let target = previousListItem.lastChild;
                 while (target?.isParent() && isListBlock(target))
                     target = target.prev;

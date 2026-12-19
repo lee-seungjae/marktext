@@ -122,6 +122,11 @@ export class SourceBlocks {
             const needsFence = afterList && state.name === 'code-block' && state.meta.type === 'indented';
             if (unchanged && !needsFence && !chunk.includes('<!-- -->'))
                 body = unmarked ? remapSentinels(body, this._raw[j]) : this._raw[j];
+            // Filling a bare final item can turn the next paragraph's
+            // original indentation into a list continuation. Keep the rest
+            // of its source, including soft wraps and explicit breaks.
+            if (options.githubParagraphBreaks && afterList && !adjacent && state.name === 'paragraph')
+                body = body.replace(/^ {2,3}(?=\S)/, '');
             parts.push(prefix, body);
         });
         parts.push(this._gaps[this._keys.length]);

@@ -800,3 +800,27 @@ describe('inline code in regenerated GitHub lists', () => {
         expect(text.join('')).toContain('G');
     });
 });
+
+describe('source preservation at changed list boundaries', () => {
+    it.each(['- ', '* ', '9) '])('keeps the paragraph outside a newly filled %j item', (marker) => {
+        const source = `${marker}\n\n${' '.repeat(marker.length)}outside\nwrapped\n`;
+        const muya = boot(source);
+        expect(muya.getState()).toHaveLength(2);
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.editor.scrollPage!.firstContentInDescendant()!.text = 'label';
+        muya.flush();
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe(`${marker}label\n\noutside\nwrapped\n`);
+        expect(boot(saved).getState()[1]).toMatchObject({ name: 'paragraph', text: 'outside wrapped' });
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('retains the original indent at an untouched boundary', () => {
+        const source = '- \n\n  outside\n\nend\n';
+        const muya = boot(source);
+        muya.editor.scrollPage!.lastContentInDescendant()!.text = 'edited';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(source.replace('end', 'edited'));
+    });
+});

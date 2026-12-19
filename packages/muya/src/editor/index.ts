@@ -383,10 +383,7 @@ export class Editor {
         if (!table.hasSelection || (event.key !== 'Tab' && event.key !== 'Escape'))
             return false;
         event.preventDefault();
-        if (event.key === 'Tab')
-            table.enterCell(event.shiftKey);
-        else
-            table.clear();
+        table.enterCell(event.key === 'Tab' && event.shiftKey);
         return true;
     }
 

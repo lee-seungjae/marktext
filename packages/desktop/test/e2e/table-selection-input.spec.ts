@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { launchWithMarkdown, sendIpcToRenderer } from './helpers'
+import { clickMenuById, launchWithMarkdown, sendIpcToRenderer } from './helpers'
 
 const markdown = '| alpha | bravo |\n| --- | --- |\n| charlie | delta |\n'
 
@@ -79,6 +80,41 @@ test('Tab and Shift+Tab enter opposite corners after a diagonal drag', async() =
       if (key !== 'Escape') await page.keyboard.press('x')
     }
     await expect(cells).toHaveText(['xalpha', 'ybravo', 'zcharlie', 'xdelta'])
+  } finally {
+    await app.close()
+  }
+})
+
+test('Escape restores a caret in the first selected cell and subsequent typing is saved', async() => {
+  const { app, page, filePath } = await launchWithMarkdown(markdown)
+  try {
+    const cells = page.locator('td.mu-table-cell')
+    const selected = page.locator('.mu-table-cell-selected')
+    await cells.nth(1).click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await expect(selected).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('x')
+    await expect(cells.nth(1)).toHaveText('xbravo')
+
+    await cells.nth(3).hover()
+    await page.mouse.down()
+    await cells.nth(2).hover()
+    await page.mouse.up()
+    await expect(selected).toHaveCount(2)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('y')
+    await expect(cells.nth(2)).toHaveText('ycharlie')
+
+    await page.keyboard.press('ControlOrMeta+a')
+    await expect(selected).toHaveCount(1)
+    await page.keyboard.press('ControlOrMeta+a')
+    await expect(selected).toHaveCount(4)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('z')
+    await expect(cells).toHaveText(['zalpha', 'xbravo', 'ycharlie', 'delta'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toMatch(/zalpha +\| +xbravo[\s\S]*ycharlie +\| +delta/)
   } finally {
     await app.close()
   }

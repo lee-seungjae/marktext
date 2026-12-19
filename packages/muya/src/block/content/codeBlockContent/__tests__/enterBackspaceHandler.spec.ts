@@ -251,3 +251,20 @@ describe('codeBlockContent.enterHandler — Shift+Enter jumps out of the code bl
         expect(active.text).toBe('after');
     });
 });
+
+describe('codeBlockContent.enterHandler — replace selected code', () => {
+    it.each([
+        ['- item\n\n      다라\n- next\n', 0, 2, '\n', 1],
+        ['```js\n  aBC\nDEf\n```\n', 3, 8, '  a\n  f', 6],
+        ['```js\n{abc}\n```\n', 1, 4, '{\n    \n}', 6],
+    ] as const)('replaces a range in %s', (markdown, start, end, expected, offset) => {
+        const muya = bootMuya(markdown);
+        const content = codeContent(muya);
+        muya.editor.activeContentBlock = content;
+        content.setCursor(start, end, true);
+        content.enterHandler(keyEvent());
+        expect(content.text).toBe(expected);
+        expect(content.getCursor()?.start.offset).toBe(offset);
+        expect(content.getCursor()?.end.offset).toBe(offset);
+    });
+});

@@ -283,8 +283,10 @@ class CodeBlockContent extends Content {
         }
 
         const indentation = tabText(this.muya.options.tabSize);
-        const { start } = this.getCursor()!;
-        const { text } = this;
+        const { start, end } = this.getCursor()!;
+        const text = start.offset === end.offset
+            ? this.text
+            : this.text.slice(0, start.offset) + this.text.slice(end.offset);
         const autoIndent = checkAutoIndent(text, start.offset);
         const indent = getIndentSpace(text, start.offset);
 

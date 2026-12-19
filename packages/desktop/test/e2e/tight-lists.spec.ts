@@ -508,6 +508,21 @@ for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
   })
 }
 
+test('Enter then Backspace returns typing to the label before its child tree', async() => {
+  const source = '- alpha\n  - bravo\n    - charlie\n- delta\n'
+  const { app, page, filePath } = await launchWithMarkdown(source)
+  try {
+    const labels = page.locator('.mu-container .mu-paragraph-content')
+    await labels.first().click()
+    for (const key of ['End', 'Enter', 'Backspace', 'x']) await page.keyboard.press(key)
+    await expect(labels).toHaveText(['alphax', 'bravo', 'charlie', 'delta'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(source.replace('alpha', 'alphax'))
+  } finally {
+    await app.close()
+  }
+})
+
 test('Backspace on an empty child returns typing to the parent label', async() => {
   const { app, page, filePath } = await launchWithMarkdown('- alpha\n  - \n- charlie\n')
   try {

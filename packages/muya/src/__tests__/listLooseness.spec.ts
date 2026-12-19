@@ -393,6 +393,30 @@ describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
     it.each([
+        '- alpha\n  - bravo\n    - charlie\n- delta\n',
+        '1. alpha\n   1. bravo\n2. delta\n',
+        '- [x] alpha\n  - [ ] bravo\n- [ ] delta\n',
+    ])('restores the label before the child tree after Enter then Backspace in %j', (source) => {
+        const muya = open(source);
+        const before = muya.getState();
+        const label = muya.editor.scrollPage!.firstContentInDescendant()!;
+        label.setCursor(5, 5, true);
+        for (const key of ['Enter', 'Backspace']) {
+            const block = muya.editor.selection.getTextSelection()!.focus.block;
+            if (key === 'Backspace')
+                expect(block.text).toBe('');
+            block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            muya.flush();
+        }
+        expect(muya.getState()).toEqual(before);
+        const focus = muya.editor.selection.getTextSelection()!.focus;
+        expect(focus.block.text).toBe('alpha');
+        expect(focus.offset).toBe(5);
+        expectLoose(muya, false);
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it.each([
         ['- alpha\n  - \n- charlie\n', '- alpha\n- charlie\n'],
         ['- [x] alpha\n  - [ ] \n- [ ] charlie\n', '- [x] alpha\n- [ ] charlie\n'],
         ['1. alpha\n   1. &nbsp;\n2. charlie\n', '1. alpha\n2. charlie\n'],

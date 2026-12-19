@@ -192,7 +192,7 @@ function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode, joinParagraphs
         const parent = onPath.parent;
         onPath.remove();
         if (parent.children.length > 0) {
-            if (joinParagraphs && afterBranch.isParent() && (afterBranch instanceof ListBlock || afterBranch.parent instanceof ListBlock))
+            if (joinParagraphs && afterBranch.isParent())
                 pruneSelectedListParents(afterBranch, parent);
             return;
         }

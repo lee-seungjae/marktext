@@ -129,6 +129,10 @@ export function collectCandidates(previous: readonly TState[], root: readonly TS
         const old = atPath(previous, parent);
         if (!Array.isArray(old) || !isState(old[index]) || !isAnyListState(old[index]))
             return;
+        // Lifting a nested list can also split the parent's mixed runs.
+        // The parent list is four path components above a direct child.
+        if (path.length > 4)
+            survivingRuns(path.slice(0, -4), edited);
         const marker = markdownListMarker(old[index]);
         for (const i of [index - 1, index + 1]) {
             const sibling = old[i];

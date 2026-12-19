@@ -392,6 +392,27 @@ describe('list looseness across editing and history', () => {
 describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
+    it('restores authored spacing on undo even when metadata keys move', () => {
+        const raw = '- 앞\n  - 자식\n\n- 뒤\n  - 다음\n\n끝\n';
+        const muya = open(raw);
+        const before = muya.getState();
+        muya.transact(() => {
+            parentAt(muya, [0]).firstContentInDescendant()!.text = '수정';
+        });
+        const edited = muya.getMarkdown(true);
+        expect(edited).toBe('- 수정\n  - 자식\n- 뒤\n  - 다음\n\n끝\n');
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+        expect(muya.getMarkdown(true)).toBe(raw);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(edited);
+        muya.undo();
+        muya.transact(() => {
+            parentAt(muya, [1]).firstContentInDescendant()!.text = '마침';
+        });
+        expect(muya.getMarkdown(true)).toBe(raw.replace('끝', '마침'));
+    });
+
     it('joins a whole run in one transaction and preserves a backwards range across the join', () => {
         const muya = open('- a\n\nseparator\n\n- d\n\nend\n');
         const before = muya.getState();

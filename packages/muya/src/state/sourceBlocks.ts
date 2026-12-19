@@ -7,6 +7,16 @@ import { isAnyListState, isEmptyParagraphState, markdownListMarker } from './typ
 
 export type PendingEnd = 'paragraph' | 'line';
 
+// Undo can reinsert metadata after children. Object property order is not
+// an edit, but the order of array elements (including list items) is.
+function stateKey(state: TState) {
+    return JSON.stringify(state, (_, value: unknown) => {
+        if (!value || typeof value !== 'object' || Array.isArray(value))
+            return value;
+        return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
+    });
+}
+
 // Restoring a blank between compacted runs reopens the entire list as loose.
 function isTightContinuation(previous: TState, state: TState) {
     return isAnyListState(previous) && isAnyListState(state)
@@ -34,7 +44,7 @@ export class SourceBlocks {
         const hasContent = /\S/.test(_source);
         this._trailingBlanks = hasContent ? trailingBlanks(states) : 0;
         this._trailingLine = last?.name === 'paragraph' && last.text.endsWith('\n');
-        this._keys = hasContent ? states.map(state => JSON.stringify(state)) : [];
+        this._keys = hasContent ? states.map(stateKey) : [];
         let end = 0;
         for (const token of lexBlock(_source, options)) {
             if (token.type === 'space')
@@ -79,7 +89,7 @@ export class SourceBlocks {
             if (last.name === 'paragraph')
                 states[states.length - 1] = { ...last, text: last.text.slice(0, -1) };
         }
-        const keys = (unmarked ?? states).map(state => JSON.stringify(state));
+        const keys = (unmarked ?? states).map(stateKey);
         const sameLength = keys.length === this._keys.length;
         if (!unmarked && sameLength && keys.every((key, i) => key === this._keys[i]))
             return this._source;

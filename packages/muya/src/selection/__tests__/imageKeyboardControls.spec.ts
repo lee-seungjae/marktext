@@ -34,7 +34,7 @@ for (const tag of ['input', 'textarea', 'select', 'contenteditable'] as const) {
             ? control.appendChild(document.createElement('span'))
             : control;
 
-        for (const key of ['ArrowLeft', 'ArrowRight', 'Backspace', 'Delete', 'Enter', ' ']) {
+        for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Backspace', 'Delete', 'Enter', ' ']) {
             const event = new KeyboardEvent('keydown', {
                 key,
                 bubbles: true,
@@ -69,3 +69,32 @@ for (const key of ['ArrowLeft', 'ArrowRight']) {
         expect(muya.getSelectionState()?.kind).toBe('text');
     });
 }
+
+const rawImage = '![selected](https://example.com/image.png)';
+
+it.each([
+    ['ArrowUp', '위 문단\n\n', '', '위 문단', 4],
+    ['ArrowDown', '', '\n\n아래 문단', '아래 문단', 0],
+    ['ArrowDown', '', '\n\n## 제목', '## 제목', 3],
+    ['ArrowRight', '', '', rawImage, rawImage.length],
+    ['ArrowLeft', '', '', rawImage, 0],
+    ['ArrowDown', '', '', rawImage, rawImage.length],
+    ['ArrowUp', '앞', '뒤', `앞${rawImage}뒤`, 1],
+    ['ArrowDown', '앞', '뒤', `앞${rawImage}뒤`, rawImage.length + 1],
+    ['ArrowUp', '첫줄  \n', '', `첫줄  \n${rawImage}`, 4],
+    ['ArrowDown', '', '  \n다음', `${rawImage}  \n다음`, rawImage.length + 3],
+    ['ArrowDown', '', '\n\n- 하나\n  - 둘', '하나', 0],
+] as const)('moves %s from an image between %j and %j without editing', (key, before, after, text, offset) => {
+    const muya = bootMuya(before + rawImage + after);
+    const markdown = muya.getMarkdown();
+    const image = muya.domNode.querySelector<HTMLElement>('.mu-inline-image')!;
+    image.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    document.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const selection = muya.editor.selection.getTextSelection();
+    expect(selection?.isCollapsed).toBe(true);
+    expect(selection?.focus.block.text).toBe(text);
+    expect(selection?.focus.offset).toBe(offset);
+    expect(muya.getMarkdown()).toBe(markdown);
+});

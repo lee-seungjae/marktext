@@ -5,7 +5,7 @@ import type Selection from './index';
 import type { IImageSelection } from './types';
 import { BLOCK_DOM_PROPERTY, CLASS_NAMES } from '../config';
 import { LINK_SELECTOR } from '../editor/linkMouseEvents';
-import { isHTMLElement, isKeyboardEvent } from '../utils';
+import { adjustOffset, isHTMLElement, isKeyboardEvent } from '../utils';
 import { getImageInfo, getImageSrc } from '../utils/image';
 import { findContentDOM } from './dom';
 
@@ -96,6 +96,12 @@ class ImageSelection {
             return;
         }
 
+        if (key === 'ArrowUp' || key === 'ArrowDown') {
+            event.preventDefault();
+            this._moveVertically(selected, event);
+            return;
+        }
+
         if (key === ' ') {
             event.preventDefault();
             this._previewSelectedImage(selected);
@@ -108,6 +114,28 @@ class ImageSelection {
             block.deleteImage(imageInfo);
         }
     };
+
+    private _moveVertically({ block, token }: IImageInfo & { block: Format }, event: KeyboardEvent) {
+        const up = event.key === 'ArrowUp';
+        const { start, end } = token.range;
+        const newline = up ? block.text.lastIndexOf('\n', start - 1) : block.text.indexOf('\n', end);
+        if (newline >= 0) {
+            const offset = up ? newline : newline + 1;
+            block.setCursor(offset, offset, true);
+            return;
+        }
+
+        const target = up ? block.previousContentInContext(true) : block.nextContentInContext(true);
+        if (target) {
+            const offset = up ? target.text.length : adjustOffset(0, target, event);
+            target.setCursor(offset, offset, true);
+            return;
+        }
+
+        // Leaving an image at a document edge must not create a paragraph.
+        const offset = up ? start : end;
+        block.setCursor(offset, offset, true);
+    }
 
     private _previewSelectedImage(selected: IImageInfo & { block: Format }) {
         const { token, imageId } = selected;

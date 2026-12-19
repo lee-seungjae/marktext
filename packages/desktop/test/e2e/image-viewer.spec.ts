@@ -154,3 +154,58 @@ test.describe('image preview (Space-to-preview + Esc close)', () => {
     await expectNoRendererErrors(app)
   })
 })
+
+test('vertical arrows leave a selected image and put typing in the adjacent paragraph', async() => {
+  const filler = Array.from({ length: 30 }, (_, i) => String(i)).join('\n\n')
+  const { app, page } = await launchWithMarkdown(`${filler}\n\n위\n\n![alt](${SVG_DATA_URI})\n\n아래\n\n${filler}`)
+  try {
+    const image = page.locator('.mu-inline-image.mu-image-success img').first()
+    await image.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    for (const [key, expected] of [['ArrowDown', '새아래'], ['ArrowUp', '위새']]) {
+      await selectImage(page)
+      await expect(page.locator('.mu-inline-image-selected')).toHaveCount(1)
+      const top = await image.evaluate(el => el.getBoundingClientRect().top)
+      await page.keyboard.press(key)
+      await expect(page.locator('.mu-inline-image-selected')).toHaveCount(0)
+      await page.keyboard.insertText('새')
+      await expect(page.locator('.mu-paragraph-content').filter({ hasText: expected })).toHaveCount(1)
+      expect(Math.abs(await image.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThan(3)
+    }
+  } finally {
+    await app.close()
+  }
+})
+
+test('arrows at a standalone image let text be inserted on either side', async() => {
+  const raw = `![alt](${SVG_DATA_URI})`
+  const { app, page } = await launchWithMarkdown(raw)
+  try {
+    await selectImage(page)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.insertText('뒤')
+    await selectImage(page)
+    await page.keyboard.press('ArrowUp')
+    await page.keyboard.insertText('앞')
+    await expect(page.locator('.mu-paragraph-content')).toContainText('앞')
+    expect(await getMarkdownContent(page, app)).toBe(`앞${raw}뒤`)
+  } finally {
+    await app.close()
+  }
+})
+
+test('arrows also exit an image selected with Backspace', async() => {
+  const raw = `![alt](${SVG_DATA_URI})`
+  const { app, page } = await launchWithMarkdown(raw)
+  try {
+    await selectImage(page)
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Backspace')
+    await expect(page.locator('.mu-inline-image-selected')).toHaveCount(1)
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.insertText('앞')
+    await expect(page.locator('.mu-paragraph-content')).toContainText('앞')
+    expect(await getMarkdownContent(page, app)).toBe(`앞${raw}`)
+  } finally {
+    await app.close()
+  }
+})

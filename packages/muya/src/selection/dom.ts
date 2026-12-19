@@ -251,6 +251,15 @@ export function getNodeAndOffset(
                 )!;
                 const hasImg = imageContainer.querySelector('img');
 
+                // Keep the caret outside the non-editable image, even while it
+                // loads. Its DOM child indices cannot represent Markdown offsets.
+                if (node instanceof HTMLElement && isContentDOM(node)) {
+                    if (count === offset)
+                        return { node, offset: i };
+                    if (count + textLength === offset)
+                        return { node, offset: i + 1 };
+                }
+
                 if (!hasImg) {
                     return {
                         node: child,

@@ -259,14 +259,16 @@ test('Enter out of a fifth-level empty item keeps following branches tight', asy
     const nested = raw.replace('      - 넷\n', '      - 넷\n        - &nbsp;\n')
     await check(7, nested)
     await page.keyboard.press('Enter')
-    await check(6, raw)
+    // Enter outdents the empty item by one level, just like Shift+Tab.
+    const fourthLevel = raw.replace('      - 넷\n', '      - 넷\n      - \n')
+    await check(6, fourthLevel)
     await clickMenuById(app, 'undoMenuItem')
     await check(7, nested)
     await clickMenuById(app, 'redoMenuItem')
-    await check(6, raw)
+    await check(6, fourthLevel)
     await page.keyboard.press('Enter')
     await page.keyboard.insertText('추가')
-    await check(6, raw.replace('      - 넷\n', '      - 넷\n      - 추가\n'))
+    await check(6, raw.replace('      - 넷\n', '      - 넷\n    - 추가\n'))
   } finally {
     await app.close()
   }

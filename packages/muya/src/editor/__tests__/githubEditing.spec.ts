@@ -780,4 +780,23 @@ describe('inline code in regenerated GitHub lists', () => {
         expect(first.text).toContain('```');
         expect(first.nextContentInContext()?.text).toBe('Dx');
     });
+
+    it.each([
+        '* Z\n* A\n  9) B\n      ```\n      F\n      ```\n  11) G\n',
+        '* Z\n* A\n  9) B\n         * D\n\n         * \n      10) H\n          ```\n          F\n          ```\n      11) G\n          - [ ] I\n  12) J\n',
+    ])('keeps the text after a closing span when regenerating %j', (source) => {
+        const muya = boot(source);
+        const first = muya.editor.scrollPage!.firstContentInDescendant()!;
+        first.text += 'x';
+        muya.flush();
+        const saved = muya.getMarkdown(true);
+        expect(saved).not.toContain('&nbsp;');
+        muya.setContent(saved);
+        const text = [];
+        for (let block = muya.editor.scrollPage!.firstContentInDescendant(); block; block = block.nextContentInContext()) {
+            if (block.blockName === 'paragraph.content')
+                text.push(block.text);
+        }
+        expect(text.join('')).toContain('G');
+    });
 });

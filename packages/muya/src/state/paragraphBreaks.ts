@@ -45,14 +45,16 @@ export function serializeParagraphBreaks(
 
     let result = '';
     let offset = start;
+    let followsBreak = false;
     const tokens = parseInline(text, { options, logicalParagraphBreaks: true });
     for (const { token, exiting } of tokenEvents(tokens)) {
         // Re-indenting a list can expose a fence inside a multiline code span.
         // CommonMark renders that newline as a space inside the span anyway.
         if (!exiting && token.type === 'inline_code' && token.range.start >= offset && token.range.end <= end
-            && /\n {0,3}(?:```|~~~)/.test(token.raw)) {
-            result += text.slice(offset, token.range.start) + token.raw.replace(/\n(?= {0,3}(?:```|~~~))/g, ' ');
+            && /\n *(?:```|~~~)/.test(token.raw)) {
+            result += text.slice(offset, token.range.start) + token.raw.replace(/\n(?= *(?:```|~~~))/g, ' ');
             offset = token.range.end;
+            followsBreak = false;
             continue;
         }
         if (exiting || token.type !== 'hard_line_break')
@@ -69,14 +71,15 @@ export function serializeParagraphBreaks(
         // Spaces on an otherwise empty continuation line would terminate
         // the paragraph (and can turn a tight list loose) on reload.
         const line = text.slice(offset, first);
-        const wholeLine = offset === 0 || offset > start;
+        const wholeLine = offset === 0 || followsBreak;
         result += wholeLine && /^[ \t]*$/.test(line) ? BLANK_PARAGRAPH : line;
         result += '  \n';
         result += `${BLANK_PARAGRAPH}  \n`.repeat(token.range.start - first);
         offset = newline + 1;
+        followsBreak = true;
     }
     const tail = text.slice(offset, end);
-    if (end === text.length && offset > start && /^[ \t]*$/.test(tail))
+    if (end === text.length && followsBreak && /^[ \t]*$/.test(tail))
         return result + BLANK_PARAGRAPH;
     return result + tail;
 }

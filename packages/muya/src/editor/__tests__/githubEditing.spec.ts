@@ -816,6 +816,19 @@ describe('source preservation at changed list boundaries', () => {
         expect(muya.getMarkdown(true)).toBe(source);
     });
 
+    it.each(['  title\n-', '  ## title'])('keeps an indented heading outside a filled list for %j', (heading) => {
+        const source = `- \n\n${heading}\n`;
+        const muya = boot(source);
+        const before = muya.getState()[1].name;
+        expect(before).toMatch(/heading$/);
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.editor.scrollPage!.firstContentInDescendant()!.text = 'label';
+        muya.flush();
+        expect(boot(muya.getMarkdown(true)).getState()[1]?.name).toBe(before);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
     it('retains the original indent at an untouched boundary', () => {
         const source = '- \n\n  outside\n\nend\n';
         const muya = boot(source);

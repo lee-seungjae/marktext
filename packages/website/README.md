@@ -57,4 +57,4 @@ wrangler.toml        Cloudflare Worker configuration
 
 ## Contributing
 
-Submit changes against `develop`. Keep existing documentation URL slugs stable and run the package checks before submitting a PR. The project is licensed under [MIT](../../LICENSE).
+Submit changes for this fork against `lee-seungjae/marktext:github-editing`. Keep existing documentation URL slugs stable and run the package checks before submitting a PR. The project is licensed under [MIT](../../LICENSE).

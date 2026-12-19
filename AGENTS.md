@@ -8,7 +8,7 @@ MarkText is a WYSIWYG markdown editor built on Electron + Vue 3. It supports Com
 
 - **Version**: see `package.json`
 - **License**: MIT
-- **Repository**: <https://github.com/marktext/marktext>
+- **Repository**: <https://github.com/lee-seungjae/marktext> (upstream [MarkText](https://github.com/marktext/marktext))
 
 ## Tech Stack
 
@@ -293,7 +293,7 @@ See `packages/website/content/docs/dev/IPC.md` for conventions and examples.
 
 ## Contribution
 
-- Submit PRs to the **`develop`** branch (not `main`).
+- Target **`lee-seungjae/marktext:github-editing`** for pull requests to this fork.
 - Do not commit screenshots or recordings created as PR evidence to the repository. Keep these artifacts outside the checkout and upload them directly to the PR when needed; do not add them under `docs/assets/` or other tracked directories.
 - Reference the related issue in the PR description.
 - Run `pnpm run lint` before submitting.

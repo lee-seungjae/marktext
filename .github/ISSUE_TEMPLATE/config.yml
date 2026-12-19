@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/marktext/marktext/discussions
     about: Use GitHub Discussions for questions, help, and general conversation about MarkText.
   - name: Documentation
-    url: https://github.com/marktext/marktext/tree/develop/docs
+    url: https://github.com/lee-seungjae/marktext/blob/github-editing/docs/github-editing.md
     about: Check the docs before asking — your answer may already be there.

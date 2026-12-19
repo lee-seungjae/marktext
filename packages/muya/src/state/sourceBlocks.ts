@@ -44,8 +44,14 @@ export class SourceBlocks {
             if (!body || start < 0 || /\S/.test(_source.slice(end, start)))
                 return;
             this._gaps.push(_source.slice(end, start));
-            this._raw.push(body);
             end = start + body.length;
+            // The lexer trims the space after a final empty list marker.
+            // It belongs to the item, not the file suffix added after every edit.
+            if (token.type === 'list') {
+                while (_source[end] === ' ' || _source[end] === '\t')
+                    end++;
+            }
+            this._raw.push(_source.slice(start, end));
         }
         if (!/\S/.test(_source.slice(end)))
             this._gaps.push(_source.slice(end));

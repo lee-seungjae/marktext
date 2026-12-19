@@ -392,6 +392,14 @@ describe('list looseness across editing and history', () => {
 describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
+    it.each(['1. 앞\n2. \n', '- 앞\n- \n'])('does not duplicate the space of a final empty item in %j', (source) => {
+        const muya = open(source);
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.editor.scrollPage!.firstContentInDescendant()!.text = '수정';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(source.replace('앞', '수정'));
+    });
+
     it.each([
         ['Delete', 1, '뒤', 0],
         ['Backspace', 1, '앞', 1],

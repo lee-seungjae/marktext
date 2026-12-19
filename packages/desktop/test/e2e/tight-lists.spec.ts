@@ -385,3 +385,63 @@ test('Shift+Enter replaces a selection across items with one hard break', async(
     await app.close()
   }
 })
+
+for (const key of ['Shift+Tab', 'Backspace']) {
+  test(key + ' keeps children of a pasted bullet inside a numbered item', async() => {
+    const { app, page, filePath } = await launchWithMarkdown('8. 가나\n9. 다라\n   1. 마바\n   2. 사아\n10. 자차\n')
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await paragraphs.nth(3).click()
+      await page.keyboard.press('Home')
+      await app.evaluate(({ clipboard }) => clipboard.writeText('- 새글\n  - 첫줄\n  - 끝줄'))
+      await page.keyboard.press(mod + '+v')
+      await expect(paragraphs).toHaveText(['가나', '다라', '마바', '새글', '첫줄', '끝줄사아', '자차'])
+      const save = async(body: string) => {
+        await clickMenuById(app, 'fileSaveMenuItem')
+        await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', ''))
+          .toBe('8. 가나\n9. 다라\n   1. 마바\n   2. ' + body + '\n10. 자차\n')
+      }
+      const pasted = '- 새글\n        - 첫줄\n        - 끝줄사아'
+      const promoted = '새글\n      - 첫줄\n      - 끝줄사아'
+      await save(pasted)
+      await paragraphs.nth(3).click()
+      await page.keyboard.press('Home')
+      await page.keyboard.press(key)
+      await save(promoted)
+      await clickMenuById(app, 'undoMenuItem')
+      await save(pasted)
+      await clickMenuById(app, 'redoMenuItem')
+      await save(promoted)
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('cutting and repasting a partial quote through a nested list restores both edges', async() => {
+  const source = '> 가나다\n>\n> 라마바\n\n- 사아자\n  - 차카타\n  - 파하\n- 끝\n'
+  const { app, page, filePath } = await launchWithMarkdown(source)
+  try {
+    const paragraphs = page.locator('.mu-paragraph-content')
+    await paragraphs.first().click()
+    await paragraphs.evaluateAll(nodes => {
+      const start = document.createTreeWalker(nodes[0], NodeFilter.SHOW_TEXT).nextNode()
+      const end = document.createTreeWalker(nodes[3], NodeFilter.SHOW_TEXT).nextNode()
+      const selection = window.getSelection()
+      if (!start || !end || !selection) throw new Error('Missing text selection')
+      selection.setBaseAndExtent(end, 2, start, 1)
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    await page.keyboard.press(mod + '+x')
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain('차카')
+    await expect.poll(async() => (await paragraphs.allTextContents()).join('')).toBe('가타파하끝')
+    await page.keyboard.press(mod + '+v')
+    await expect(paragraphs).toHaveText(['가나다', '라마바', '사아자', '차카타', '파하', '끝'])
+    await expect(page.locator('.mu-container blockquote .mu-paragraph-content')).toHaveCount(2)
+    await expect(page.locator('.mu-container ul ul .mu-paragraph-content')).toHaveText(['차카타', '파하'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(source)
+  } finally {
+    await app.close()
+  }
+})

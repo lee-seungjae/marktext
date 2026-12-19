@@ -183,3 +183,66 @@ test('typing after a forward selection from a task checkbox preserves the line b
     await app.close()
   }
 })
+
+test('mouse and keyboard selections stay inside the table they start in', async() => {
+  const { app, page } = await launchWithMarkdown('before\n\n' + markdown + '\nafter\n')
+  try {
+    const cells = page.locator('.mu-table-cell-content')
+    const selected = page.locator('.mu-table-cell-selected')
+    const after = page.locator('.mu-paragraph-content').last()
+    await cells.first().click()
+    await page.keyboard.press('Control+Shift+End')
+    await expect(selected).toHaveCount(4)
+    await page.keyboard.press('Escape')
+    await cells.last().click()
+    await page.keyboard.press('Shift+ArrowDown')
+    await expect(selected).toHaveCount(1)
+    await page.keyboard.press('Shift+ArrowUp')
+    await expect(selected).toHaveCount(2)
+    await page.keyboard.press('Escape')
+    await cells.first().dragTo(after, { steps: 12 })
+    await expect(selected).not.toHaveCount(0)
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
+    await page.keyboard.press('Escape')
+    await expect(after).toHaveText('after')
+    await expect(cells).toHaveText(['alpha', 'bravo', 'charlie', 'delta'])
+  } finally {
+    await app.close()
+  }
+})
+
+for (const reverse of [false, true]) {
+  test(`selecting into a table from ${reverse ? 'below' : 'above'} includes the whole table`, async() => {
+    const { app, page } = await launchWithMarkdown('before\n\n' + markdown + '\nafter\n')
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      const outside = reverse ? paragraphs.last() : paragraphs.first()
+      const cells = page.locator('.mu-table-cell-content')
+      const selectedText = () => page.evaluate(() => window.getSelection()?.toString())
+      await outside.click()
+      await page.keyboard.press(reverse ? 'Shift+ArrowUp' : 'Shift+ArrowDown')
+      await expect.poll(selectedText).toMatch(/alpha[\s\S]*delta/)
+      await page.keyboard.press('ArrowRight')
+      const start = await outside.boundingBox()
+      const end = await cells.nth(reverse ? 2 : 1).boundingBox()
+      if (!start || !end) throw new Error('Missing drag target')
+      await page.mouse.move(start.x + 15, start.y + start.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(end.x + 15, end.y + end.height / 2, { steps: 15 })
+      await page.mouse.up()
+      await expect.poll(selectedText).toMatch(/alpha[\s\S]*delta/)
+      const text = (await selectedText()) ?? ''
+      const expected = reverse
+        ? 'after'.slice(text.slice(text.lastIndexOf('delta') + 5).trim().length)
+        : 'before'.slice(0, 6 - text.split('alpha')[0].trim().length)
+      await page.keyboard.press('ControlOrMeta+x')
+      await expect(cells).toHaveCount(0)
+      await expect(outside).toHaveText(expected)
+      await clickMenuById(app, 'undoMenuItem')
+      await expect(cells).toHaveText(['alpha', 'bravo', 'charlie', 'delta'])
+      await expect(paragraphs).toHaveText(['before', 'after'])
+    } finally {
+      await app.close()
+    }
+  })
+}

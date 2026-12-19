@@ -174,6 +174,49 @@ class TableRectSelection {
         this._renderHighlight();
     }
 
+    extendByKey(event: KeyboardEvent): boolean {
+        if (!event.shiftKey || !this._muya.options.githubFormatting)
+            return false;
+        const text = this.hasSelection ? null : this._muya.editor.selection.getTextSelection();
+        const cell = this._focus?.cell ?? (text?.anchor.block.closestBlock('table.cell') as Nullable<TableBodyCell>);
+        if (!cell || (text && !text.isSelectionInSameBlock))
+            return false;
+
+        const { table, rowOffset: row, columnOffset: column } = cell;
+        const { key, ctrlKey, metaKey } = event;
+        let r = row;
+        let c = column;
+        if ((ctrlKey || metaKey) && (key === 'Home' || key === 'End')) {
+            r = key === 'Home' ? 0 : table.rowCount - 1;
+            c = key === 'Home' ? 0 : table.columnCount - 1;
+        }
+        else if (key === 'ArrowDown' || key === 'ArrowUp') {
+            r += key === 'ArrowDown' ? 1 : -1;
+        }
+        else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+            const left = key === 'ArrowLeft';
+            if (text && text.focus.offset !== (left ? 0 : text.focus.block.text.length))
+                return false;
+            c += left ? -1 : 1;
+        }
+        else {
+            return false;
+        }
+
+        const target = table.cellAt(Math.max(0, Math.min(r, table.rowCount - 1)), Math.max(0, Math.min(c, table.columnCount - 1)));
+        if (!target)
+            return false;
+        if (target === cell && text && (key === 'ArrowLeft' || key === 'ArrowRight'))
+            return true;
+        this._table = table;
+        this._anchor ??= { cell, row, column };
+        this._focus = { cell: target, row: target.rowOffset, column: target.columnOffset };
+        this._isSelecting = true;
+        this._freezeNativeSelection();
+        this._renderHighlight();
+        return true;
+    }
+
     private _attach(): void {
         const { eventCenter, domNode } = this._muya;
         eventCenter.attachDOMEvent(domNode, 'mousedown', this._onMouseDown);
@@ -186,7 +229,7 @@ class TableRectSelection {
         // A fresh interaction exits the frozen rectangle so caret editing can resume.
         this.clear();
 
-        const position = this._cellPositionFromEvent(event);
+        const position = this._cellPosition(event.target);
         if (position == null)
             return;
 
@@ -206,7 +249,16 @@ class TableRectSelection {
         if (!isMouseEvent(event) || this._anchor == null || this._table == null)
             return;
 
-        const position = this._cellPositionFromEvent(event);
+        let position = this._cellPosition(event.target);
+        const outside = this._muya.options.githubFormatting && position?.cell.table !== this._table;
+        if (outside) {
+            const bounds = this._table.domNode?.querySelector('table')?.getBoundingClientRect();
+            if (bounds?.height) {
+                const x = Math.max(bounds.left + 2, Math.min(event.clientX, bounds.right - 2));
+                const y = Math.max(bounds.top + 2, Math.min(event.clientY, bounds.bottom - 2));
+                position = this._cellPosition(document.elementFromPoint(x, y)) ?? this._focus;
+            }
+        }
         const overSameTable
             = position != null && position.cell.table === this._table;
 
@@ -214,7 +266,7 @@ class TableRectSelection {
         // a single cell the user is just placing/extending a text caret.
         if (
             overSameTable
-            && position.cell !== this._anchor.cell
+            && (outside || position?.cell !== this._anchor.cell)
             && !this._isSelecting
         ) {
             this._isSelecting = true;
@@ -226,8 +278,7 @@ class TableRectSelection {
 
         this._suppressNativeRange();
 
-        // Off-table moves null the focus, so releasing outside the table
-        // cancels the selection rather than freezing a 1×1 anchor-cell range.
+        // Outside GitHub mode a release outside the table cancels the drag.
         this._focus = overSameTable ? position : null;
         this._renderHighlight();
     };
@@ -258,8 +309,7 @@ class TableRectSelection {
         this._dragEventIds = [];
     }
 
-    private _cellPositionFromEvent(event: MouseEvent): Nullable<ICellPosition> {
-        const { target } = event;
+    private _cellPosition(target: EventTarget | null): Nullable<ICellPosition> {
         if (!(target instanceof Element))
             return null;
 

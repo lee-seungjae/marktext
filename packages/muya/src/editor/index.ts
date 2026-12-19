@@ -401,6 +401,10 @@ export class Editor {
             return false;
 
         const table = this.selection.table;
+        if ((inCell || table.hasSelection) && table.extendByKey(event)) {
+            event.preventDefault();
+            return true;
+        }
         if (event.metaKey || event.ctrlKey) {
             if (event.shiftKey || event.key.toLowerCase() !== 'a' || (!table.hasSelection && !inCell))
                 return false;

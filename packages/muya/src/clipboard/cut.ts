@@ -468,6 +468,20 @@ export function cutSelection(clipboard: Clipboard): void {
         return;
     }
 
+    // A backward drag from below selects a whole table, not a prefix
+    // of its first cell. Keep the unselected suffix in its own block.
+    if (clipboard.muya.options.githubFormatting && direction === SelectionDirection.BACKWARD
+        && startBlock instanceof TableCellContent && !startOffset
+        && startBlock === startBlock.table.firstContentInDescendant() && !endBlock.isInBlock(startBlock.table)) {
+        const table = startBlock.table;
+        removeSpan(table, endBlock.getAnchor() ?? endBlock, false);
+        table.remove();
+        endBlock.text = endBlock.text.slice(endOffset);
+        endBlock.update();
+        setCursorAndConvert(endBlock, 0);
+        return;
+    }
+
     // #918: a cross-block cut that starts inside a code fence's language line
     // collapses the start code block to a paragraph holding the merged text,
     // rather than corrupting the code block's language with the merged content.

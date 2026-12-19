@@ -237,6 +237,27 @@ class TextSelection {
         this._selection.syncTextSelection();
     }
 
+    private _boundTableSelection() {
+        if (!this._muya.options.githubFormatting || this._muya.isReadOnly || this._selection.table.hasSelection)
+            return;
+        const range = this.getSelection();
+        if (!range || range.isSelectionInSameBlock || range.anchor.block.muya !== this._muya || range.focus.block.muya !== this._muya)
+            return;
+        const { anchor, focus, direction } = range;
+        const forward = direction === SelectionDirection.FORWARD;
+        if (anchor.block.blockName === 'table.cell.content') {
+            // Shift-click or a native shortcut may bypass cell navigation.
+            this.setSelection(anchor, { ...anchor, offset: forward ? anchor.block.text.length : 0 });
+            return;
+        }
+        if (focus.block.blockName !== 'table.cell.content')
+            return;
+        const table = focus.block.getAnchor();
+        const edge = forward ? table?.lastContentInDescendant() : table?.firstContentInDescendant();
+        if (edge)
+            this.setSelection(anchor, { block: edge, path: edge.path, offset: forward ? edge.text.length : 0 });
+    }
+
     private _listenSelectActions() {
         const { eventCenter, domNode } = this._muya;
 
@@ -260,13 +281,15 @@ class TextSelection {
             line.block.setCursor(line.start, line.end);
         };
 
-        const handleMouseupOrLeave = () => {
+        const handleMouseupOrLeave = (event: Event) => {
             if (this._muya.isReadOnly)
                 return;
             const { selection } = this._selectInfo;
             if (!this._selection.table.hasSelection && selection?.anchor.block.outMostBlock && selection.focus.block.outMostBlock)
                 this.setSelection(selection.anchor, selection.focus);
 
+            if (event.type === 'mouseup' || this._selectInfo.isSelect)
+                this._boundTableSelection();
             this._selectInfo = {
                 isSelect: false,
                 selection: null,
@@ -317,9 +340,14 @@ class TextSelection {
             }
             else {
                 this.setSelection(endpointAnchor, endpointFocus);
+                this._boundTableSelection();
             }
         };
 
+        eventCenter.attachDOMEvent(domNode, 'keyup', (event) => {
+            if (event instanceof KeyboardEvent && event.shiftKey && /^(?:Arrow|Home|End|Page)/.test(event.key))
+                this._boundTableSelection();
+        }, true);
         eventCenter.attachDOMEvent(domNode, 'mousedown', handleMousedown);
         eventCenter.attachDOMEvent(domNode, 'mousemove', handleMousemoveOrClick);
         eventCenter.attachDOMEvent(domNode, 'mouseup', handleMouseupOrLeave);

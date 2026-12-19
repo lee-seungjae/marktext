@@ -429,3 +429,26 @@ test('code language keeps the caret through Tab and Shift+Tab', async() => {
     await app.close()
   }
 })
+
+test('code language commits IME text once and keeps focus after composition', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('```\nbody\n```\n')
+  try {
+    await page.locator('.mu-codeblock-content').first().click()
+    const language = page.locator('.mu-language-input').first()
+    await language.click()
+    const session = await page.context().newCDPSession(page)
+    for (const text of ['ㅎ', '하', '한']) {
+      await session.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 })
+    }
+    await session.send('Input.insertText', { text: '한' })
+    await session.detach()
+    await expect(language).toHaveText('한')
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('x')
+    await expect(language).toHaveText('한x')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('```한x\nbody\n```\n')
+  } finally {
+    await app.close()
+  }
+})

@@ -52,6 +52,10 @@ class LangInputContent extends Content {
     }
 
     override inputHandler() {
+        // Updating the caret during composition detaches the browser’s active IME range.
+        if (this.isComposed)
+            return;
+
         const textContent = this.domNode!.textContent ?? '';
         // Keep info-string attributes when editing; highlighting derives the first word elsewhere.
         this._updateLanguage(textContent);

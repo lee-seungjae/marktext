@@ -406,6 +406,10 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
     const text = clipboardMarkdown(clipboard, clipboard.muya.options.githubFormatting ? standaloneListFragment(copyState) : copyState);
     const html = getClipBoardHtml(text, options);
 
+    if (clipboard.muya.options.githubFormatting && copyState.length > 1
+        && isAnyListState(copyState[0]) && isAnyListState(copyState.at(-1)!)) {
+        return { html, text, states: copyState };
+    }
     if (copyState.length === 1 && (isAnyListState(copyState[0]) || copyState[0].name === 'block-quote'))
         return { html, text, states: copyState };
     return { html, text };

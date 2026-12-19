@@ -4,8 +4,9 @@ import type Content from '../../block/base/content';
 import type { Muya } from '../../muya';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Muya as MuyaClass } from '../../muya';
+import { createTextSelectionState } from '../../selection/state';
 import { SelectionDirection } from '../../selection/types';
-import { pasteListRange } from '../listRange';
+import { cutListRange, pasteListRange } from '../listRange';
 
 // muyajs `pasteCtrl` list MERGE: pasting a same-type, same-marker list into a
 // list item merges the first pasted item inline into the current item, appends
@@ -196,13 +197,45 @@ describe('github list paste', () => {
                 ...selection,
                 anchor: { offset: 0, block: y, path: y.path },
                 focus: { offset: 1, block: z, path: z.path },
-            }, copied.states![0])).toBe(true);
+            }, copied.states!)).toBe(true);
         });
         expect(target.getMarkdown()).toBe('- [ ] Top\n  - [ ] X\n  - [x] B\n- [ ] C\n');
         expect(parent.text).toBe('Parent');
         expect(a.text).toBe('A');
         target.undo();
         expect(target.getMarkdown()).toBe('- [ ] Top\n  - [ ] X\n  - [ ] Y\n- [x] Z\n');
+    });
+
+    it.each(['copy', 'cut'])('keeps both list edges around a paragraph on %s and paste', async (mode) => {
+        const raw = '- 앞\n  - 가나\n\n중간\n\n1. 다라\n   - 자식\n2. 뒤\n\n끝\n';
+        const muya = bootMuya(raw, true);
+        const { selection, clipboard } = muya.editor;
+        const [, left, , right] = contentBlocks(muya);
+        selection.setSelection(createTextSelectionState(
+            { block: right, offset: 1, path: right.path },
+            { block: left, offset: 1, path: left.path },
+        ));
+        const data = new Map<string, string>();
+        const event = pasteEvent('');
+        Object.assign(event.clipboardData!, {
+            setData: (key: string, value: string) => data.set(key, value),
+            getData: (key: string) => data.get(key) ?? '',
+        });
+        clipboard.copyHandler(event);
+        if (mode === 'cut')
+            cutListRange(clipboard);
+        const beforePaste = muya.getMarkdown();
+        await clipboard.pasteHandler(event);
+        expect(muya.getMarkdown()).toBe(raw);
+        const caret = selection.getTextSelection()!;
+        expect(caret.anchor.block.text).toBe('다라');
+        expect(caret.anchor.offset).toBe(1);
+        if (mode === 'cut') {
+            muya.undo();
+            expect(muya.getMarkdown()).toBe(beforePaste);
+            muya.redo();
+            expect(muya.getMarkdown()).toBe(raw);
+        }
     });
 
     it('uses destination spacing when the incoming list is loose', async () => {

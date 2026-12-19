@@ -1,5 +1,6 @@
 import type Content from '../block/base/content';
 import type Parent from '../block/base/parent';
+import type TreeNode from '../block/base/treeNode';
 import type { IResolvedTextSelection } from '../selection/types';
 import type { TState } from '../state/types';
 import type Clipboard from './index';
@@ -17,6 +18,7 @@ interface IListRange {
     original: TState;
     left: IEdge;
     right: IEdge;
+    last?: { original: TState; after: Parent['next'] };
 }
 
 function listRange(selection: IResolvedTextSelection): IListRange | undefined {
@@ -24,20 +26,32 @@ function listRange(selection: IResolvedTextSelection): IListRange | undefined {
     const [start, end] = direction === SelectionDirection.FORWARD ? [anchor, focus] : [focus, anchor];
     if (start.block.blockName !== 'paragraph.content' || end.block.blockName !== 'paragraph.content')
         return;
+    const edge = ({ block, offset }: typeof start, list: Parent) => ({
+        indices: block.path.slice(list.path.length).filter((p): p is number => typeof p === 'number'),
+        offset,
+    });
+    const isList = (block: Parent) => ['bullet-list', 'order-list', 'task-list'].includes(block.blockName);
     for (let list = start.block.parent; list; list = list.parent) {
-        if (!['bullet-list', 'order-list', 'task-list'].includes(list.blockName) || !end.block.isInBlock(list))
-            continue;
-        const depth = list.path.length;
-        const edge = ({ block, offset }: typeof start) => ({
-            indices: block.path.slice(depth).filter((p): p is number => typeof p === 'number'),
-            offset,
-        });
-        return { list, original: list.getState(), left: edge(start), right: edge(end) };
+        if (isList(list) && end.block.isInBlock(list))
+            return { list, original: list.getState(), left: edge(start, list), right: edge(end, list) };
+    }
+    // A cut can absorb the end item's children into the start list or
+    // merge both lists. The next unselected block still bounds the range.
+    const list = start.block.outMostBlock;
+    const last = end.block.outMostBlock;
+    if (list && last && list !== last && isList(list) && isList(last)) {
+        return {
+            list,
+            original: list.getState(),
+            left: edge(start, list),
+            right: edge(end, last),
+            last: { original: last.getState(), after: last.next },
+        };
     }
 }
 
 // A cut joins the edge paragraphs, losing their former nesting. Retain only
-// the containing list, and only reuse it at the unchanged insertion point.
+// the boundary lists, and only reuse it at the unchanged insertion point.
 const cuts = new WeakMap<Clipboard, { range: IListRange; revision: number; block: Content; offset: number }>();
 
 export function forgetListCut(clipboard: Clipboard) {
@@ -99,27 +113,48 @@ function joinEdge(source: TState, target: TState, edge: IEdge, caret?: number[])
     return offset;
 }
 
-export function pasteListRange(clipboard: Clipboard, selection: IResolvedTextSelection, incoming: TState): boolean {
+function pasteTarget(clipboard: Clipboard, selection: IResolvedTextSelection) {
     const cut = cuts.get(clipboard);
-    const range = !selection.isSelectionInSameBlock
+    return !selection.isSelectionInSameBlock
         ? listRange(selection)
         : cut && cut.revision === clipboard.muya.editor.jsonState.revision && selection.isCollapsed
             && selection.anchor.block === cut.block && selection.anchor.offset === cut.offset
             ? cut.range
             : undefined;
+}
+
+export function pasteListRange(clipboard: Clipboard, selection: IResolvedTextSelection, incoming: TState[]): boolean {
+    const range = pasteTarget(clipboard, selection);
     if (!range || !clipboard.muya.isBlockInDocument(range.list))
         return false;
 
-    const source = structuredClone(incoming);
+    if (!!range.last !== (incoming.length > 1))
+        return false;
+    const states = structuredClone(incoming);
+    const source = states[0];
     if (joinEdge(source, range.original, range.left) === undefined)
         return false;
     const caret: number[] = [];
-    const offset = joinEdge(source, range.original, range.right, caret);
+    const offset = joinEdge(states.at(-1)!, range.last?.original ?? range.original, range.right, caret);
     if (offset === undefined)
         return false;
-    const result = ScrollPage.loadBlock(source.name).create(clipboard.muya, source);
-    range.list.replaceWith(result);
-    let block = result as Parent;
+    if (range.last) {
+        const between: TreeNode[] = [];
+        for (let node = range.list.next; node !== range.last.after; node = node.next) {
+            if (!node)
+                return false;
+            between.push(node);
+        }
+        for (const node of between)
+            node.remove();
+    }
+    let block = ScrollPage.loadBlock(source.name).create(clipboard.muya, source) as Parent;
+    range.list.replaceWith(block);
+    for (const state of states.slice(1)) {
+        const next = ScrollPage.loadBlock(state.name).create(clipboard.muya, state) as Parent;
+        block.parent!.insertAfter(next, block);
+        block = next;
+    }
     for (const index of caret)
         block = block.find(index) as Parent;
     block.firstContentInDescendant()?.setCursor(offset, offset, true);

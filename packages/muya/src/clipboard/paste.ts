@@ -713,12 +713,14 @@ async function applyTextPaste(
     // Async conversion must finish before deleting anything. Both changes
     // share a synchronous history entry and one final spacing decision.
     muya.transact(() => {
-        const incoming = data.fragment?.[0];
-        if (muya.options.githubFormatting && incoming && isAnyListState(incoming)) {
-            compactPastedLists([incoming]);
-            if (pasteListRange(clipboard, current, incoming))
+        const fragment = data.fragment;
+        const incoming = fragment?.[0];
+        if (muya.options.githubFormatting && fragment && incoming && isAnyListState(incoming)) {
+            compactPastedLists(fragment);
+            if (pasteListRange(clipboard, current, fragment))
                 return;
-            data.fragment = standaloneListFragment([incoming]);
+            // Multi-block fragments retain open list edges only for matching ranges.
+            data.fragment = fragment.length === 1 ? standaloneListFragment(fragment) : undefined;
         }
         let target = anchorBlock;
         if (!current.isSelectionInSameBlock) {
@@ -833,7 +835,8 @@ export function pasteSelection(
     const html = rawHtml ?? event.clipboardData.getData('text/html');
     const imageFile = getClipboardImageFile(event.clipboardData);
 
-    const fragment = clipboard.pasteType === PasteType.NORMAL ? readFragment(event.clipboardData, text) : undefined;
+    const trusted = clipboard.pasteType === PasteType.NORMAL ? readFragment(event.clipboardData, text) : undefined;
+    const fragment = clipboard.muya.options.githubFormatting || trusted?.length === 1 ? trusted : undefined;
     return applyPaste(clipboard, { text, html, fragment, imageFile, pasteType: clipboard.pasteType, internalImage: readClipboardImage(html, text) });
 }
 

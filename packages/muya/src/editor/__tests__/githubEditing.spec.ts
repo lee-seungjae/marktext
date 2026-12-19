@@ -493,3 +493,106 @@ describe('empty top-level paragraphs in GitHub documents', () => {
         expect(muya.getMarkdown()).toContain('- B\n- ');
     });
 });
+
+describe('gitHub document boundaries', () => {
+    const blocks = [
+        '## 제목',
+        '제목\n===',
+        '- 하나\n  - 둘\n- 셋',
+        '- [x] 체크',
+        '1. 순서',
+        '> 인용',
+        '```js\nconst x = 1\n```',
+        '| A | B |\n| --- | --- |\n| C | D |',
+        '$$\nx + y\n$$',
+        '---',
+    ];
+
+    function press(muya: Muya, key: string, index: number, atEnd = false, offset = 0) {
+        const parent = muya.editor.scrollPage!.find(index)!;
+        if (!parent.isParent())
+            throw new Error('Expected a document block');
+        const content = atEnd || parent.blockName === 'code-block'
+            ? parent.lastContentInDescendant()!
+            : parent.firstContentInDescendant()!;
+        const point = { block: content, path: content.path, offset: atEnd ? content.text.length : offset };
+        muya.setSelection(createTextSelectionState(point, point));
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        content.domNode!.dispatchEvent(event);
+        muya.flush();
+        expect(event.defaultPrevented).toBe(true);
+    }
+
+    it.each(blocks)('removes only the empty paragraph before %j in either direction', (md) => {
+        for (const key of ['Delete', 'Backspace']) {
+            const muya = boot(`&nbsp;\n\n${md}\n\n뒤`);
+            const before = muya.getState();
+            press(muya, key, key === 'Delete' ? 0 : 1);
+            expect(muya.getState()).toEqual(before.slice(1));
+            expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(md.startsWith('##') ? 3 : 0);
+            muya.undo();
+            expect(muya.getState()).toEqual(before);
+            muya.redo();
+            expect(muya.getState()).toEqual(before.slice(1));
+        }
+    });
+
+    it.each(blocks)('protects both edges of %j against paragraph merges', (md) => {
+        const muya = boot(`앞\n\n${md}\n\n뒤`);
+        const before = muya.getState();
+        expect(before).toHaveLength(3);
+        press(muya, 'Delete', 0, true);
+        press(muya, 'Delete', 1, true);
+        press(muya, 'Backspace', 2);
+        expect(muya.getState()).toEqual(before);
+    });
+
+    it.each(blocks)('removes an empty paragraph after %j', (md) => {
+        for (const key of ['Delete', 'Backspace']) {
+            const muya = boot(`${md}\n\n&nbsp;\n\n뒤`);
+            const before = muya.getState();
+            press(muya, key, key === 'Delete' ? 0 : 1, true);
+            expect(muya.getState()).toEqual([before[0], before[2]]);
+        }
+    });
+
+    it('removes one blank at the visible heading start and keeps the heading level', () => {
+        const muya = boot('&nbsp;\n\n&nbsp;\n\n## 제목\n\n- 하나\n  - 둘');
+        const before = muya.getState();
+        press(muya, 'Backspace', 2, false, 3);
+        expect(muya.getState()).toEqual(before.slice(1));
+        press(muya, 'Delete', 0);
+        expect(muya.getState()).toEqual(before.slice(2));
+    });
+
+    it.each(['Delete', 'Backspace'])('still joins ordinary paragraphs with %s', (key) => {
+        const muya = boot('앞\n\n뒤');
+        press(muya, key, key === 'Delete' ? 0 : 1, key === 'Delete');
+        expect(muya.getMarkdown(true)).toBe('앞뒤');
+    });
+
+    it('keeps individual undo steps for successive blank removals', () => {
+        const muya = boot('&nbsp;\n\n&nbsp;\n\n## 제목');
+        const before = muya.getState();
+        press(muya, 'Delete', 0);
+        press(muya, 'Delete', 0);
+        muya.undo();
+        expect(muya.getState()).toEqual(before.slice(1));
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+    });
+
+    it('keeps heading demotion when no blank precedes it', () => {
+        const muya = boot('앞\n\n## 제목');
+        press(muya, 'Backspace', 1);
+        expect(muya.getMarkdown(true)).toBe('앞\n\n제목');
+    });
+
+    it('still joins items inside one list', () => {
+        const muya = boot('- 하나\n- 둘\n  - 셋');
+        const block = caret(muya, 2);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- 하나둘\n  - 셋');
+    });
+});

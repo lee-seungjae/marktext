@@ -23,6 +23,7 @@ import {
 } from '../../utils';
 import { editTab } from '../../utils/tab';
 import { isFoldableHeading } from '../commonMark/atxHeading/foldSection';
+import { handleBoundaryDelete } from '../deleteBoundary';
 import { revealBlock } from '../folding';
 
 // Word boundary regexes derived from VSCode's wordHelper. Used by `extractWord`
@@ -871,6 +872,17 @@ class Content extends TreeNode {
         return true;
     }
 
+    private _handleDeleteKey(event: KeyboardEvent) {
+        if (this.isComposed || event.isComposing)
+            return;
+        if (this.muya.options.githubParagraphBreaks && handleBoundaryDelete(this, event))
+            return;
+        if (event.key === EVENT_KEYS.Backspace)
+            this.backspaceHandler(event);
+        else
+            this.deleteHandler(event);
+    }
+
     keydownHandler = (event: Event) => {
         if (!isKeyboardEvent(event))
             return;
@@ -889,15 +901,8 @@ class Content extends TreeNode {
 
         switch (event.key) {
             case EVENT_KEYS.Backspace:
-                if (!this.isComposed)
-                    this.backspaceHandler(event);
-
-                break;
-
             case EVENT_KEYS.Delete:
-                if (!this.isComposed)
-                    this.deleteHandler(event);
-
+                this._handleDeleteKey(event);
                 break;
 
             case EVENT_KEYS.Enter:

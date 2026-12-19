@@ -4,6 +4,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
+  clickMenuById,
   enterSourceMode,
   exitSourceMode,
   getMarkdownContent,
@@ -15,7 +16,7 @@ import {
   waitForEditor
 } from './helpers'
 
-async function pressShortcut(app: ElectronApplication, page: Page, keyCode: 'S' | 'U') {
+async function pressShortcut(app: ElectronApplication, page: Page, keyCode: 'S' | 'U' | 'Z') {
   const win = await app.browserWindow(page)
   await win.evaluate((window, keyCode) => {
     window.focus()
@@ -352,3 +353,35 @@ test('a source caret move or edit takes precedence over the unfinished final lin
     await app.close()
   }
 })
+
+for (const key of ['Delete', 'Backspace']) {
+  test(`${key} removes the blank above a heading without changing the nested list`, async() => {
+    const body = '## asdf f\n\n- 하나\n  - 둘\n- 셋\n- 넷\n'
+    const { app, page, filePath } = await launchWithMarkdown('&nbsp;\n\n' + body)
+    try {
+      const heading = page.locator('.mu-container h2 .mu-atxheading-content')
+      const paragraphs = page.locator('.mu-container .mu-paragraph-content')
+      await expect(paragraphs).toHaveCount(5)
+      if (key === 'Delete') {
+        await paragraphs.first().click()
+      } else {
+        await heading.click()
+        await page.keyboard.press('Home')
+      }
+      await page.keyboard.press(key)
+      await expect(paragraphs).toHaveCount(4)
+      await expect(heading).toContainText('asdf f')
+      await pressShortcut(app, page, 'Z')
+      await expect(paragraphs).toHaveCount(5)
+      await clickMenuById(app, 'redoMenuItem')
+      await expect(paragraphs).toHaveCount(4)
+      await page.keyboard.insertText('새')
+      await expect(heading).toContainText('새asdf f')
+      await saveWithShortcut(app, page)
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', ''))
+        .toBe(body.replace('asdf', '새asdf'))
+    } finally {
+      await app.close()
+    }
+  })
+}

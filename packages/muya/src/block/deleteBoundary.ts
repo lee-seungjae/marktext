@@ -1,0 +1,72 @@
+import type Content from './base/content';
+import type Parent from './base/parent';
+import { atxHeadingPrefixLength } from '../state/headings';
+import { isHiddenByFold } from './folding';
+
+function firstEditable(block: Parent) {
+    // The first child of a fenced block edits its language, not its body.
+    return block.blockName === 'code-block'
+        ? block.lastContentInDescendant()
+        : block.firstContentInDescendant();
+}
+
+function bodyStart(content: Content) {
+    return content.parent?.blockName === 'atx-heading' ? atxHeadingPrefixLength(content.text) : 0;
+}
+
+function blank(block: Parent) {
+    return block.blockName === 'paragraph' && block.firstContentInDescendant()?.text === '';
+}
+
+function atEdge(content: Content, current: Parent, backward: boolean) {
+    const cursor = content.getCursor();
+    if (!cursor?.isCollapsed)
+        return false;
+
+    const offset = cursor.start.offset;
+    if (!backward)
+        return offset === content.text.length && content === current.lastContentInDescendant();
+
+    return (offset === 0 || offset === bodyStart(content))
+        && (content === firstEditable(current) || content === current.firstContentInDescendant());
+}
+
+// Resolve document boundaries before the ordinary merge can descend into
+// another container. Within a list or quote the block-specific handlers own the edit.
+export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
+    const backward = event.key === 'Backspace';
+    const current = content.outMostBlock;
+    if (!current || !atEdge(content, current, backward))
+        return false;
+
+    const adjacent = backward ? current.prev : current.next;
+    if (!adjacent?.isParent())
+        return false;
+    if (isHiddenByFold(adjacent)) {
+        event.preventDefault();
+        return true;
+    }
+
+    const left = backward ? adjacent : current;
+    const right = backward ? current : adjacent;
+    const empty = blank(left) ? left : blank(right) ? right : null;
+    if (empty) {
+        const target = empty === left ? firstEditable(right) : left.lastContentInDescendant();
+        event.preventDefault();
+        if (target) {
+            const position = empty === left ? bodyStart(target) : target.text.length;
+            content.muya.editor.history.cutoff();
+            empty.remove();
+            target.setCursor(position, position, true);
+        }
+        return true;
+    }
+
+    if (left.blockName === 'paragraph' && right.blockName === 'paragraph')
+        return false;
+    if (backward && current.blockName !== 'paragraph')
+        return false;
+
+    event.preventDefault();
+    return true;
+}

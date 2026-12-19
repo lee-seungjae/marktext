@@ -393,6 +393,48 @@ describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
     it.each([
+        ['Delete', 1, '뒤', 0],
+        ['Backspace', 1, '앞', 1],
+        ['Delete', 0, '앞', 1],
+        ['Backspace', 2, '뒤', 0],
+    ] as const)('joins lists on %s at block %i without losing the caret or descendants', (key, index, text, offset) => {
+        const raw = '- 앞\n\n&nbsp;\n\n- 뒤\n  - 자식\n- 끝\n';
+        const muya = open(raw);
+        const before = muya.getState();
+        const content = parentAt(muya, [index]).firstContentInDescendant()!;
+        const pos = index === 0 ? content.text.length : 0;
+        content.setCursor(pos, pos, true);
+        content.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getState()).toHaveLength(1);
+        expect(muya.getMarkdown(true)).toBe('- 앞\n- 뒤\n  - 자식\n- 끝\n');
+        const focus = muya.editor.selection.getTextSelection()!.focus;
+        expect(focus.block.text).toBe(text);
+        expect(focus.offset).toBe(offset);
+        const after = muya.getState();
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+        muya.redo();
+        expect(muya.getState()).toEqual(after);
+    });
+
+    it.each([
+        ['- [x] 앞', '- [ ] 뒤', '- [x] 앞\n- [ ] 뒤\n', 1],
+        ['3. 앞', '1. 뒤', '3. 앞\n4. 뒤\n', 1],
+        ['- 앞', '* 뒤', '- 앞\n* 뒤\n', 2],
+        ['- 앞', '- [x] 뒤', '- 앞\n- [x] 뒤\n', 2],
+        ['- 앞', '1. 뒤', '- 앞\n1. 뒤\n', 2],
+    ] as const)('respects list compatibility across a blank between %s and %s', (left, right, expected, count) => {
+        const muya = open(`${left}\n\n&nbsp;\n\n${right}\n`);
+        const blank = parentAt(muya, [1]).firstContentInDescendant()!;
+        blank.setCursor(0, 0, true);
+        blank.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getState()).toHaveLength(count);
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it.each([
         ['- a\n\n- b\n', '- 수정\n- b\n'],
         ['1. a\n\n2. b\n', '1. 수정\n2. b\n'],
         ['- [x] a\n\n- [ ] b\n', '- [x] 수정\n- [ ] b\n'],

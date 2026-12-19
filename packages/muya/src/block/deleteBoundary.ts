@@ -1,6 +1,8 @@
 import type Content from './base/content';
 import type Parent from './base/parent';
 import { atxHeadingBodyRange, atxHeadingPrefixLength } from '../state/headings';
+import { isAnyListState, markdownListMarker } from '../state/types';
+import { ChangeSource } from '../types';
 import { isHiddenByFold } from './folding';
 
 function firstEditable(block: Parent) {
@@ -16,6 +18,27 @@ function bodyStart(content: Content) {
 
 function blank(block: Parent) {
     return block.blockName === 'paragraph' && block.firstContentInDescendant()?.text === '';
+}
+
+// Removing the separator makes matching lists one Markdown block. Keep
+// mixed task/plain runs separate because their item models differ.
+function joinListsAcrossBlank(empty: Parent, target: Content): Content {
+    const { prev, next } = empty;
+    if (!prev || !next || prev.blockName !== next.blockName || !prev.blockName.endsWith('-list'))
+        return target;
+
+    const left = prev.getState();
+    const right = next.getState();
+    if (!isAnyListState(left) || !isAnyListState(right) || markdownListMarker(left) !== markdownListMarker(right))
+        return target;
+    if (empty.muya.options.fancyLists && 'delimiter' in left.meta)
+        return target;
+
+    const items = next.children.map(node => (node as Parent).clone() as Parent);
+    const caret = target === next.firstContentInDescendant() ? items[0].firstContentInDescendant()! : target;
+    prev.append(...items, ChangeSource.User);
+    next.remove();
+    return caret;
 }
 
 function atEdge(content: Content, current: Parent, backward: boolean) {
@@ -78,8 +101,9 @@ export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
         if (target) {
             const position = empty === left ? bodyStart(target) : target.text.length;
             content.muya.editor.history.cutoff();
+            const caret = content.muya.options.githubFormatting ? joinListsAcrossBlank(empty, target) : target;
             empty.remove();
-            target.setCursor(position, position, true);
+            caret.setCursor(position, position, true);
         }
         return true;
     }

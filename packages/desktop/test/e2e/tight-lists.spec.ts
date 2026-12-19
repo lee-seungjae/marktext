@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { clickMenuById, launchWithMarkdown, placeCaretInEditor, setSourceMarkdown } from './helpers'
+import { clickMenuById, launchElectron, launchWithMarkdown, placeCaretInEditor, setSourceMarkdown } from './helpers'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -211,3 +211,46 @@ test('Backspace at the end of a Korean list item tightens a loose list', async()
     await app.close()
   }
 })
+
+for (const key of ['Delete', 'Backspace']) {
+  test(key + ' joins tight lists as soon as their blank paragraph disappears', async() => {
+    const raw = '- 앞\n\n&nbsp;\n\n- 뒤\n'
+    const joined = '- 앞\n- 뒤\n'
+    const { app, page, filePath } = await launchWithMarkdown(raw)
+    let gap: number
+    try {
+      const lists = page.locator('.mu-container ul.mu-tight-list')
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await expect(lists).toHaveCount(2)
+      await paragraphs.nth(1).click()
+      await page.keyboard.press(key)
+      await expect(lists).toHaveCount(1)
+      await expect(lists.locator('li')).toHaveText(['앞', '뒤'])
+      gap = await paragraphs.evaluateAll(([a, b]) =>
+        b.getBoundingClientRect().top - a.getBoundingClientRect().bottom
+      )
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(joined)
+      await clickMenuById(app, 'undoMenuItem')
+      await expect(lists).toHaveCount(2)
+      await expect(paragraphs).toHaveCount(3)
+      await clickMenuById(app, 'redoMenuItem')
+      await expect(lists).toHaveCount(1)
+      await page.keyboard.insertText('!')
+      await expect(paragraphs).toHaveText(key === 'Delete' ? ['앞', '!뒤'] : ['앞!', '뒤'])
+    } finally {
+      await app.close()
+    }
+    const reopened = await launchElectron([filePath])
+    try {
+      const paragraphs = reopened.page.locator('.mu-paragraph-content')
+      await expect(reopened.page.locator('.mu-container ul.mu-tight-list')).toHaveCount(1)
+      await expect(paragraphs).toHaveText(['앞', '뒤'])
+      expect(await paragraphs.evaluateAll(([a, b]) =>
+        b.getBoundingClientRect().top - a.getBoundingClientRect().bottom
+      )).toBeCloseTo(gap)
+    } finally {
+      await reopened.app.close()
+    }
+  })
+}

@@ -206,8 +206,14 @@ describe('github list paste', () => {
         expect(target.getMarkdown()).toBe('- [ ] Top\n  - [ ] X\n  - [ ] Y\n- [x] Z\n');
     });
 
-    it.each(['copy', 'cut'])('keeps both list edges around a paragraph on %s and paste', async (mode) => {
-        const raw = '- 앞\n  - 가나\n\n중간\n\n1. 다라\n   - 자식\n2. 뒤\n\n끝\n';
+    it.each([
+        ['copy', '- 앞\n  - 가나\n\n중간\n\n1. 다라\n   - 자식\n2. 뒤\n\n끝\n'],
+        ['cut', '- 앞\n  - 가나\n\n중간\n\n1. 다라\n   - 자식\n2. 뒤\n\n끝\n'],
+        ['copy', '> 앞\n>\n> 가나\n\n중간\n\n- 다라\n  - 자식\n- 뒤\n'],
+        ['cut', '- 앞\n- 가나\n\n중간\n\n> 다라\n>\n> 뒤\n'],
+        ['copy', '앞\n\n가나\n\n중간\n\n- 다라\n  - 자식\n- 뒤\n'],
+        ['cut', '- [ ] 앞\n- [x] 가나\n\n중간\n\n다라\n\n뒤\n'],
+    ])('preserves both open edges on %s and paste of %j', async (mode, raw) => {
         const muya = bootMuya(raw, true);
         const { selection, clipboard } = muya.editor;
         const [, left, , right] = contentBlocks(muya);
@@ -236,6 +242,20 @@ describe('github list paste', () => {
             muya.redo();
             expect(muya.getMarkdown()).toBe(raw);
         }
+    });
+
+    it('keeps empty boundary paragraphs private when copying between two line ends', () => {
+        const muya = bootMuya('처음\n\n- 선택\n  - 자식\n\n끝\n', true);
+        const [left, , , right] = contentBlocks(muya);
+        muya.editor.selection.setSelection(createTextSelectionState(
+            { block: left, offset: 2, path: left.path },
+            { block: right, offset: 0, path: right.path },
+        ));
+        const { text, states } = muya.editor.clipboard.getClipboardData();
+        expect(text).toBe('- 선택\n  - 자식\n');
+        expect(states?.map(block => block.name)).toEqual(['paragraph', 'bullet-list', 'paragraph']);
+        expect(states?.[0]).toEqual({ name: 'paragraph', text: '' });
+        expect(states?.[2]).toEqual({ name: 'paragraph', text: '' });
     });
 
     it('uses destination spacing when the incoming list is loose', async () => {

@@ -13,37 +13,40 @@ interface IEdge {
     offset: number;
 }
 
-interface IListRange {
-    list: Parent;
+interface IBlockRange {
+    first: Parent;
     original: TState;
     left: IEdge;
     right: IEdge;
     last?: { original: TState; after: Parent['next'] };
 }
 
-function listRange(selection: IResolvedTextSelection): IListRange | undefined {
+export function supportsRangeEdge(block: Parent) {
+    return ['paragraph', 'block-quote', 'bullet-list', 'order-list', 'task-list'].includes(block.blockName);
+}
+
+function blockRange(selection: IResolvedTextSelection): IBlockRange | undefined {
     const { anchor, focus, direction } = selection;
     const [start, end] = direction === SelectionDirection.FORWARD ? [anchor, focus] : [focus, anchor];
     if (start.block.blockName !== 'paragraph.content' || end.block.blockName !== 'paragraph.content')
         return;
-    const edge = ({ block, offset }: typeof start, list: Parent) => ({
-        indices: block.path.slice(list.path.length).filter((p): p is number => typeof p === 'number'),
+    const edge = ({ block, offset }: typeof start, container: Parent) => ({
+        indices: block.path.slice(container.path.length).filter((p): p is number => typeof p === 'number'),
         offset,
     });
-    const isList = (block: Parent) => ['bullet-list', 'order-list', 'task-list'].includes(block.blockName);
-    for (let list = start.block.parent; list; list = list.parent) {
-        if (isList(list) && end.block.isInBlock(list))
-            return { list, original: list.getState(), left: edge(start, list), right: edge(end, list) };
+    for (let container = start.block.parent; container; container = container.parent) {
+        if (supportsRangeEdge(container) && end.block.isInBlock(container))
+            return { first: container, original: container.getState(), left: edge(start, container), right: edge(end, container) };
     }
-    // A cut can absorb the end item's children into the start list or
-    // merge both lists. The next unselected block still bounds the range.
-    const list = start.block.outMostBlock;
+    // A cut can merge the two outer blocks. The first unselected
+    // sibling on the right still bounds the original range.
+    const first = start.block.outMostBlock;
     const last = end.block.outMostBlock;
-    if (list && last && list !== last && isList(list) && isList(last)) {
+    if (first && last && first !== last && supportsRangeEdge(first) && supportsRangeEdge(last)) {
         return {
-            list,
-            original: list.getState(),
-            left: edge(start, list),
+            first,
+            original: first.getState(),
+            left: edge(start, first),
             right: edge(end, last),
             last: { original: last.getState(), after: last.next },
         };
@@ -51,8 +54,8 @@ function listRange(selection: IResolvedTextSelection): IListRange | undefined {
 }
 
 // A cut joins the edge paragraphs, losing their former nesting. Retain only
-// the boundary lists, and only reuse it at the unchanged insertion point.
-const cuts = new WeakMap<Clipboard, { range: IListRange; revision: number; block: Content; offset: number }>();
+// the boundary blocks and reuse them at the unchanged insertion point.
+const cuts = new WeakMap<Clipboard, { range: IBlockRange; revision: number; block: Content; offset: number }>();
 
 export function forgetListCut(clipboard: Clipboard) {
     cuts.delete(clipboard);
@@ -60,10 +63,10 @@ export function forgetListCut(clipboard: Clipboard) {
 
 export function cutListRange(clipboard: Clipboard) {
     const before = clipboard.selection.getTextSelection();
-    const range = before && !before.isSelectionInSameBlock ? listRange(before) : undefined;
+    const range = before && !before.isSelectionInSameBlock ? blockRange(before) : undefined;
     clipboard.cutHandler();
     const after = clipboard.selection.getTextSelection();
-    if (range && after?.isCollapsed && clipboard.muya.isBlockInDocument(range.list)) {
+    if (range && after?.isCollapsed && clipboard.muya.isBlockInDocument(range.first)) {
         const { block, offset } = after.anchor;
         cuts.set(clipboard, { range, block, offset, revision: clipboard.muya.editor.jsonState.revision });
     }
@@ -86,7 +89,7 @@ function joinEdge(source: TState, target: TState, edge: IEdge, caret?: number[])
             if (!caret && (index > 0 || edge.offset > 0))
                 source.meta = { ...target.meta };
         }
-        else if (source.name !== 'list-item') {
+        else if (source.name !== 'list-item' && source.name !== 'block-quote') {
             return;
         }
         const children: TState[] = source.children;
@@ -116,7 +119,7 @@ function joinEdge(source: TState, target: TState, edge: IEdge, caret?: number[])
 function pasteTarget(clipboard: Clipboard, selection: IResolvedTextSelection) {
     const cut = cuts.get(clipboard);
     return !selection.isSelectionInSameBlock
-        ? listRange(selection)
+        ? blockRange(selection)
         : cut && cut.revision === clipboard.muya.editor.jsonState.revision && selection.isCollapsed
             && selection.anchor.block === cut.block && selection.anchor.offset === cut.offset
             ? cut.range
@@ -125,7 +128,7 @@ function pasteTarget(clipboard: Clipboard, selection: IResolvedTextSelection) {
 
 export function pasteListRange(clipboard: Clipboard, selection: IResolvedTextSelection, incoming: TState[]): boolean {
     const range = pasteTarget(clipboard, selection);
-    if (!range || !clipboard.muya.isBlockInDocument(range.list))
+    if (!range || !clipboard.muya.isBlockInDocument(range.first))
         return false;
 
     if (!!range.last !== (incoming.length > 1))
@@ -140,7 +143,7 @@ export function pasteListRange(clipboard: Clipboard, selection: IResolvedTextSel
         return false;
     if (range.last) {
         const between: TreeNode[] = [];
-        for (let node = range.list.next; node !== range.last.after; node = node.next) {
+        for (let node = range.first.next; node !== range.last.after; node = node.next) {
             if (!node)
                 return false;
             between.push(node);
@@ -149,7 +152,7 @@ export function pasteListRange(clipboard: Clipboard, selection: IResolvedTextSel
             node.remove();
     }
     let block = ScrollPage.loadBlock(source.name).create(clipboard.muya, source) as Parent;
-    range.list.replaceWith(block);
+    range.first.replaceWith(block);
     for (const state of states.slice(1)) {
         const next = ScrollPage.loadBlock(state.name).create(clipboard.muya, state) as Parent;
         block.parent!.insertAfter(next, block);

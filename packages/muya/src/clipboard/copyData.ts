@@ -13,7 +13,7 @@ import { isAnyListState } from '../state/types';
 import { githubAlertBlockType } from '../utils/githubAlerts';
 import { getClipBoardHtml, getSanitizeClipboardHtml } from '../utils/marked';
 import { imageClipboardData } from './image';
-import { standaloneListFragment } from './listRange';
+import { standaloneListFragment, supportsRangeEdge } from './listRange';
 import { withMarkdownSource } from './markdownSource';
 import { CopyType } from './types';
 
@@ -351,6 +351,23 @@ function collectCopyState(order: ICopyOrder): TState[] {
     return copyState;
 }
 
+function hasOpenEdges(order: ICopyOrder) {
+    return order.startOutBlock !== order.endOutBlock
+        && supportsRangeEdge(order.startOutBlock) && supportsRangeEdge(order.endOutBlock)
+        && order.startBlock.blockName === 'paragraph.content' && order.endBlock.blockName === 'paragraph.content';
+}
+
+// Plain Markdown omits empty edge paragraphs. Keep them in the internal
+// range so a boundary cannot consume the next whole block.
+function withEmptyEdges(order: ICopyOrder, copyState: TState[]) {
+    const states = copyState.slice();
+    if (order.startOutBlock.blockName === 'paragraph' && order.startOffset === order.startBlock.text.length)
+        states.unshift({ name: 'paragraph', text: '' });
+    if (order.endOutBlock.blockName === 'paragraph' && order.endOffset === 0)
+        states.push({ name: 'paragraph', text: '' });
+    return states;
+}
+
 export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
     const { copyType, copyInfo } = clipboard;
     if (copyType === CopyType.COPY_CODE_CONTENT) {
@@ -406,10 +423,8 @@ export function getClipboardData(clipboard: Clipboard): IClipboardPayload {
     const text = clipboardMarkdown(clipboard, clipboard.muya.options.githubFormatting ? standaloneListFragment(copyState) : copyState);
     const html = getClipBoardHtml(text, options);
 
-    if (clipboard.muya.options.githubFormatting && copyState.length > 1
-        && isAnyListState(copyState[0]) && isAnyListState(copyState.at(-1)!)) {
-        return { html, text, states: copyState };
-    }
+    if (clipboard.muya.options.githubFormatting && hasOpenEdges(order))
+        return { html, text, states: withEmptyEdges(order, copyState) };
     if (copyState.length === 1 && (isAnyListState(copyState[0]) || copyState[0].name === 'block-quote'))
         return { html, text, states: copyState };
     return { html, text };

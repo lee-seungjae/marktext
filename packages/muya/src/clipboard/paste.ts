@@ -715,11 +715,12 @@ async function applyTextPaste(
     muya.transact(() => {
         const fragment = data.fragment;
         const incoming = fragment?.[0];
-        if (muya.options.githubFormatting && fragment && incoming && isAnyListState(incoming)) {
+        if (muya.options.githubFormatting && fragment && incoming
+            && (fragment.length > 1 || isAnyListState(incoming) || incoming.name === 'block-quote')) {
             compactPastedLists(fragment);
             if (pasteListRange(clipboard, current, fragment))
                 return;
-            // Multi-block fragments retain open list edges only for matching ranges.
+            // Multi-block fragments retain open edges only for matching ranges.
             data.fragment = fragment.length === 1 ? standaloneListFragment(fragment) : undefined;
         }
         let target = anchorBlock;

@@ -400,7 +400,6 @@ export class Editor {
                 this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision, cell };
         }
         else if (this._inputSelection && range && document.getSelection()?.isCollapsed === false
-            && (!range.isSelectionInSameBlock || range.anchor.block.blockName === 'paragraph.content')
             && this._muya.canMutate) {
             // Chromium can delete selected text and detach intervening blocks
             // before composition ends, even when the user cancels the IME.

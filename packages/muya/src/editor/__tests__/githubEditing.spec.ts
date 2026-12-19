@@ -75,6 +75,33 @@ describe('editing GitHub documents', () => {
         expect(muya.getState()).toEqual(state);
     });
 
+    it.each([
+        ['가나\n===\n', 'setextheading.content'],
+        ['```가나\nbody\n```\n', 'language-input'],
+        ['```\n가나\n```\n', 'codeblock.content'],
+        ['| 가나 |\n| --- |\n| text |\n', 'table.cell.content'],
+    ])('preserves selected text on IME cancellation in %s', (source, name) => {
+        const muya = boot(source);
+        const first = muya.editor.scrollPage!.firstContentInDescendant()!;
+        const block = first.blockName === name ? first : first.nextContentInContext()!;
+        expect(block.blockName).toBe(name);
+        for (const data of ['', '한']) {
+            block.setCursor(0, 1, true);
+            block.domNode!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+            expect(document.getSelection()?.isCollapsed).toBe(true);
+            const commit = new CompositionEvent('compositionend', { data, bubbles: true });
+            // happy-dom omits CompositionEvent.data.
+            Object.defineProperty(commit, 'data', { value: data });
+            block.domNode!.dispatchEvent(commit);
+            muya.flush();
+            const expected = data ? '한나' : '가나';
+            expect(block.text).toBe(expected);
+            expect(muya.getMarkdown(true)).toContain(expected);
+            if (name === 'language-input')
+                expect(block.parent!.getState()).toMatchObject({ meta: { lang: expected } });
+        }
+    });
+
     it('leaves composing Enter to the IME', () => {
         const muya = boot('한글');
         const block = caret(muya, 1);

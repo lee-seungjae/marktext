@@ -405,6 +405,8 @@ function cutTableStructure(clipboard: Clipboard): boolean {
 
 function replaceRange(block: Content, start: number, end: number, text: string): void {
     block.text = block.text.substring(0, start) + text + block.text.substring(end);
+    if (block instanceof LangInputContent && block.parent)
+        block.parent.lang = block.text;
     setCursorAndConvert(block, start + text.length);
 }
 

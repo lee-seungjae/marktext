@@ -47,6 +47,14 @@ export function serializeParagraphBreaks(
     let offset = start;
     const tokens = parseInline(text, { options, logicalParagraphBreaks: true });
     for (const { token, exiting } of tokenEvents(tokens)) {
+        // Re-indenting a list can expose a fence inside a multiline code span.
+        // CommonMark renders that newline as a space inside the span anyway.
+        if (!exiting && token.type === 'inline_code' && token.range.start >= offset && token.range.end <= end
+            && /\n {0,3}(?:```|~~~)/.test(token.raw)) {
+            result += text.slice(offset, token.range.start) + token.raw.replace(/\n(?= {0,3}(?:```|~~~))/g, ' ');
+            offset = token.range.end;
+            continue;
+        }
         if (exiting || token.type !== 'hard_line_break')
             continue;
 

@@ -762,3 +762,22 @@ describe('gitHub document boundaries', () => {
         expect(muya.getMarkdown(true)).toBe('- 하나둘\n  - 셋');
     });
 });
+
+describe('inline code in regenerated GitHub lists', () => {
+    it.each(['', '   '])('does not let a closing code span become a fence after indent removal (%j)', (extra) => {
+        const indent = `      ${extra}`;
+        const source = `- A\n${indent}\`\`\`\n${indent}B\n${indent}\`\`\`\n  3. C\n- D\n`;
+        const muya = boot(source);
+        expect(muya.getMarkdown(true)).toBe(source);
+        const last = muya.editor.scrollPage!.lastContentInDescendant()!;
+        last.text += 'x';
+        muya.flush();
+        const saved = muya.getMarkdown(true);
+        expect(saved).toContain('Dx');
+        muya.setContent(saved);
+        const first = muya.editor.scrollPage!.firstContentInDescendant()!;
+        expect(first.text).toContain('3. C');
+        expect(first.text).toContain('```');
+        expect(first.nextContentInContext()?.text).toBe('Dx');
+    });
+});

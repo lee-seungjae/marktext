@@ -1,6 +1,6 @@
 import type Content from './base/content';
 import type Parent from './base/parent';
-import { atxHeadingPrefixLength } from '../state/headings';
+import { atxHeadingBodyRange, atxHeadingPrefixLength } from '../state/headings';
 import { isHiddenByFold } from './folding';
 
 function firstEditable(block: Parent) {
@@ -30,6 +30,28 @@ function atEdge(content: Content, current: Parent, backward: boolean) {
     return (offset === 0 || offset === bodyStart(content))
         && (content === firstEditable(current) || content === current.firstContentInDescendant());
 }
+
+function appendParagraph(left: Parent, right: Parent) {
+    const target = left.lastContentInDescendant();
+    const source = right.firstContentInDescendant();
+    if (!target || !source || isHiddenByFold(target))
+        return;
+
+    // A list or quote can end in a code block or table rather than a paragraph.
+    const kind = target.parent?.blockName;
+    if (kind !== 'paragraph' && kind !== 'atx-heading' && kind !== 'setext-heading')
+        return;
+
+    const text = target.text;
+    const offset = kind === 'atx-heading' ? atxHeadingBodyRange(text).end : text.length;
+    const addition = kind === 'paragraph' ? source.text : source.text.replaceAll('\n', '<br/>');
+    target.muya.editor.history.cutoff();
+    target.text = text.slice(0, offset) + addition + text.slice(offset);
+    right.remove();
+    target.setCursor(offset, offset, true);
+}
+
+const paragraphHosts = new Set(['bullet-list', 'order-list', 'task-list', 'block-quote', 'atx-heading', 'setext-heading']);
 
 // Resolve document boundaries before the ordinary merge can descend into
 // another container. Within a list or quote the block-specific handlers own the edit.
@@ -62,9 +84,15 @@ export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
         return true;
     }
 
-    if (left.blockName === 'paragraph' && right.blockName === 'paragraph')
-        return false;
-    if (backward && current.blockName !== 'paragraph')
+    if (right.blockName === 'paragraph') {
+        if (left.blockName === 'paragraph')
+            return false;
+        event.preventDefault();
+        if (paragraphHosts.has(left.blockName))
+            appendParagraph(left, right);
+        return true;
+    }
+    if (backward)
         return false;
 
     event.preventDefault();

@@ -127,3 +127,31 @@ for (const scenario of [
     }
   })
 }
+
+for (const key of ['Delete', 'Backspace']) {
+  test(`${key} joins a following paragraph to the final list item at the same caret position`, async() => {
+    const list = '- 하나\n  - 둘\n- 셋\n- 넷\n- 이건 루즈'
+    const source = list + '\n\n빈 문단\n'
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await paragraphs.filter({ hasText: key === 'Delete' ? '이건 루즈' : '빈 문단' }).click()
+      await page.keyboard.press(key === 'Delete' ? 'End' : 'Home')
+      await page.keyboard.press(key)
+      await expect(paragraphs).toHaveCount(5)
+      const save = async(expected: string) => {
+        await clickMenuById(app, 'fileSaveMenuItem')
+        await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+      }
+      await save(list + '빈 문단\n')
+      await clickMenuById(app, 'undoMenuItem')
+      await save(source)
+      await clickMenuById(app, 'redoMenuItem')
+      await expect(paragraphs).toHaveCount(5)
+      await page.keyboard.insertText('!')
+      await save(list + '!빈 문단\n')
+    } finally {
+      await app.close()
+    }
+  })
+}

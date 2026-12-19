@@ -537,14 +537,61 @@ describe('gitHub document boundaries', () => {
         }
     });
 
-    it.each(blocks)('protects both edges of %j against paragraph merges', (md) => {
+    it.each(blocks)('does not pull %j into a preceding paragraph', (md) => {
         const muya = boot(`앞\n\n${md}\n\n뒤`);
         const before = muya.getState();
         expect(before).toHaveLength(3);
         press(muya, 'Delete', 0, true);
-        press(muya, 'Delete', 1, true);
-        press(muya, 'Backspace', 2);
         expect(muya.getState()).toEqual(before);
+    });
+
+    it.each([
+        '```js\ncode\n```',
+        '| A | B |\n| --- | --- |\n| C | D |',
+        '$$\nx + y\n$$',
+        '---',
+        '> ```\n> code\n> ```',
+    ])('keeps a paragraph separate after %j', (md) => {
+        const muya = boot(`${md}\n\n뒤`);
+        const before = muya.getState();
+        press(muya, 'Delete', 0, true);
+        press(muya, 'Backspace', 1);
+        expect(muya.getState()).toEqual(before);
+    });
+
+    it.each([
+        ['- 하나\n  - 둘\n- 셋\n- 넷\n- 이건 루즈', '이건 루즈'],
+        ['- 하나\n  - 둘', '둘'],
+        ['1. 순서', '순서'],
+        ['- [x] 체크', '체크'],
+        ['> 인용', '인용'],
+        ['> - 목록', '목록'],
+        ['## 제목', '제목'],
+        ['## 제목 ##', '제목'],
+        ['제목\n===', '제목'],
+    ])('joins a following paragraph into %j from either side', (md, tail) => {
+        for (const key of ['Delete', 'Backspace']) {
+            const source = `${md}\n\n빈 문단\n\n그대로`;
+            const muya = boot(source);
+            press(muya, key, key === 'Delete' ? 0 : 1, key === 'Delete');
+            const expected = `${md.replace(tail, `${tail}빈 문단`)}\n\n그대로`;
+            expect(muya.getMarkdown(true)).toBe(expected);
+            const focus = muya.editor.selection.getTextSelection()!.focus;
+            expect(focus.block.text.slice(focus.offset)).toMatch(/^빈 문단/);
+            muya.undo();
+            expect(muya.getMarkdown(true)).toBe(source);
+            muya.redo();
+            expect(muya.getMarkdown(true)).toBe(expected);
+            const state = muya.getState();
+            muya.setContent(expected);
+            expect(muya.getState()).toEqual(state);
+        }
+    });
+
+    it.each(['Delete', 'Backspace'])('preserves hard breaks when joining into a heading with %s', (key) => {
+        const muya = boot('## 제목 ##\n\n첫째  \n둘째');
+        press(muya, key, key === 'Delete' ? 0 : 1, key === 'Delete');
+        expect(muya.getMarkdown(true)).toBe('## 제목첫째<br/>둘째 ##');
     });
 
     it.each(blocks)('removes an empty paragraph after %j', (md) => {

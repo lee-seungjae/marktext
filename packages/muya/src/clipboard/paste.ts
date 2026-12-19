@@ -339,6 +339,8 @@ function mergeListPaste(
     }
     else {
         anchorPara.text = head;
+        if (target.replacedRange)
+            pastedItems[pastedItems.length - 1].children.push(...currentItem.children.splice(paraIndex + 1));
         mergedChildren.splice(itemIndex + 1, 0, ...pastedItems);
     }
 

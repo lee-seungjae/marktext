@@ -284,3 +284,24 @@ describe('github list paste', () => {
         expect(await paste(muya, block, 0, 0, '- X\n- Y')).toBe('- A\n- X\n- YB\n  - C\n- D\n');
     });
 });
+
+describe('task paste across a range', () => {
+    it.each([false, true])('keeps the unselected children after the pasted tasks (reverse %s)', async (reverse) => {
+        const source = '- [x] A\n- [ ] BC\n  - child\n- [ ] D\n';
+        const muya = bootMuya(source, true);
+        const [a, b] = contentBlocks(muya);
+        const start = { block: a, offset: 1, path: a.path };
+        const end = { block: b, offset: 1, path: b.path };
+        muya.editor.selection.setSelection(createTextSelectionState(reverse ? end : start, reverse ? start : end));
+        const incoming = '- [ ] X\n- [x] Y';
+        await muya.editor.clipboard.pasteHandler(pasteEvent(incoming), incoming, '');
+        const expected = '- [x] A\n- [ ] X\n- [x] YC\n  - child\n- [ ] D\n';
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.editor.activeContentBlock?.text).toBe('YC');
+        expect(muya.editor.selection.getTextSelection()?.focus.offset).toBe(1);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+});

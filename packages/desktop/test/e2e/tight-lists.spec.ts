@@ -353,3 +353,35 @@ test('typing after Shift+Enter replaces only the selected part of a list item', 
     await app.close()
   }
 })
+
+test('Shift+Enter replaces a selection across items with one hard break', async() => {
+  const raw = '- 가나\n- 다라\n  - 자식\n- 다음\n'
+  const { app, page, filePath } = await launchWithMarkdown(raw)
+  try {
+    const paragraphs = page.locator('.mu-paragraph-content')
+    await paragraphs.first().click()
+    await paragraphs.evaluateAll(nodes => {
+      const text = (i: number) => document.createTreeWalker(nodes[i], NodeFilter.SHOW_TEXT).nextNode()
+      const selection = window.getSelection()
+      const first = text(0)
+      const second = text(1)
+      if (!selection || !first || !second) throw new Error('Missing list selection')
+      selection.setBaseAndExtent(second, 1, first, 1)
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    const save = async(expected: string) => {
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+    }
+    await page.keyboard.press('Shift+Enter')
+    await expect(paragraphs).toHaveText(['가\n라', '자식', '다음'])
+    await save('- 가  \n  라\n  - 자식\n- 다음\n')
+    await clickMenuById(app, 'undoMenuItem')
+    await save(raw)
+    await clickMenuById(app, 'redoMenuItem')
+    await page.keyboard.insertText('한')
+    await save('- 가  \n  한라\n  - 자식\n- 다음\n')
+  } finally {
+    await app.close()
+  }
+})

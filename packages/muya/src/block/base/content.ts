@@ -464,11 +464,12 @@ class Content extends TreeNode {
     }
 
     tabHandler(event: Event): void {
-        // Neither heading labels nor fence languages have indentation.
+        // Headings, thematic breaks and fence languages have no indentation.
         // Keep browser focus off adjacent copy buttons and app controls.
         if (this.muya.options.githubFormatting && isKeyboardEvent(event)
             && !event.ctrlKey && !event.metaKey && !event.altKey
-            && (this.blockName === 'language-input' || this.parent?.blockName === 'atx-heading' || this.parent?.blockName === 'setext-heading')) {
+            && (this.blockName === 'language-input' || this.blockName === 'thematicbreak.content'
+                || this.parent?.blockName === 'atx-heading' || this.parent?.blockName === 'setext-heading')) {
             event.preventDefault();
         }
     }

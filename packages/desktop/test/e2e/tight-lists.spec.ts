@@ -183,3 +183,31 @@ test('Backspace removes the final bullet before joining its text on the second p
     await app.close()
   }
 })
+
+test('Backspace at the end of a Korean list item tightens a loose list', async() => {
+  const text = '여기서 백스페이스하면 루즈가 타이트로 바뀌어야 할듯'
+  const raw = '- ' + text + '\n\n- 다음리스트\n'
+  const { app, page, filePath } = await launchWithMarkdown(raw)
+  try {
+    const tight = page.locator('.mu-container ul.mu-tight-list')
+    const first = page.locator('.mu-paragraph-content').first()
+    const gap = () => page.locator('.mu-paragraph-content').evaluateAll(([a, b]) =>
+      b.getBoundingClientRect().top - a.getBoundingClientRect().bottom
+    )
+    const looseGap = await gap()
+    await first.click()
+    await page.keyboard.press('End')
+    await expect(tight).toHaveCount(0)
+    await page.keyboard.press('Backspace')
+    await expect(first).toHaveText(text.slice(0, -1))
+    await expect(tight).toHaveCount(1)
+    await expect.poll(gap).toBeLessThan(looseGap)
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('- ' + text.slice(0, -1) + '\n- 다음리스트\n')
+    await clickMenuById(app, 'undoMenuItem')
+    await expect(first).toHaveText(text)
+    await expect(tight).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})

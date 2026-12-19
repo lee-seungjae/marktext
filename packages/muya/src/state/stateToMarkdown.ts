@@ -106,13 +106,7 @@ export default class ExportMarkdown {
         if (this._options.githubParagraphBreaks) {
             if (states.length === 1 && isEmptyParagraphState(states[0]))
                 return '';
-            // Any run of whitespace-only paragraphs between blocks disappears
-            // on reparse, which can join two otherwise independent lists.
-            states = states.map((block, index) => {
-                if (index > 0 && index < states.length - 1 && block.name === 'paragraph' && /^[ \t]+$/.test(block.text))
-                    return { name: 'paragraph', text: BLANK_PARAGRAPH };
-                return withBlankParagraph(block);
-            });
+            states = states.map(withBlankParagraph);
         }
         return this._convertStatesToMarkdown(states, '', '', false, onBlock);
     }
@@ -753,8 +747,12 @@ export default class ExportMarkdown {
     }
 }
 
-function withBlankParagraph(state: TState): TState {
-    return isEmptyParagraphState(state) ? { name: 'paragraph', text: BLANK_PARAGRAPH } : state;
+function withBlankParagraph(state: TState, index: number, siblings: TState[]): TState {
+    // A whitespace-only paragraph before another block disappears on
+    // reparse, even at the start of a document, quote or list item.
+    if (state.name === 'paragraph' && (!state.text || (index < siblings.length - 1 && /^[ \t]+$/.test(state.text))))
+        return { name: 'paragraph', text: BLANK_PARAGRAPH };
+    return state;
 }
 
 function hasBlankLabel(children?: TState[]): boolean {

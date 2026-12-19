@@ -406,6 +406,24 @@ describe('empty top-level paragraphs in GitHub documents', () => {
         expect(boot(edited).getState()).toEqual(muya.getState());
     });
 
+    it.each([
+        ['첫째\n\n다음', '&nbsp;\n\n다음'],
+        ['> 첫째\n>\n> 다음', '> &nbsp;\n>\n> 다음'],
+        ['- 첫째\n  - 다음', '- &nbsp;\n  - 다음'],
+    ])('keeps a whitespace-only opening paragraph before the next block in %j', (source, expected) => {
+        const muya = boot(source);
+        caret(muya, 0);
+        typeText(muya, '    ');
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe(expected);
+        const reopened = boot(saved);
+        const first = caret(reopened, 0);
+        expect(first.text).toBe('');
+        expect(first.nextContentInContext()?.text).toBe('다음');
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
     it('keeps an untouched blank document empty', () => {
         for (const source of ['', '\n', '\n\n', '   \n']) {
             const muya = boot(source);

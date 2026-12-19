@@ -409,3 +409,23 @@ for (const [kind, source, selector, expected] of [
     }
   })
 }
+
+test('code language keeps the caret through Tab and Shift+Tab', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('```js\nbody\n```\n')
+  try {
+    await page.locator('.mu-codeblock-content').first().click()
+    const language = page.locator('.mu-language-input').first()
+    for (const [key, expected] of [['Tab', 'jsx'], ['Shift+Tab', 'jsxx']]) {
+      await language.click()
+      await page.keyboard.press('End')
+      await page.keyboard.press(key)
+      await page.keyboard.press('x')
+      await expect(language).toHaveText(expected)
+      await page.keyboard.press('Escape')
+    }
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('```jsxx\nbody\n```\n')
+  } finally {
+    await app.close()
+  }
+})

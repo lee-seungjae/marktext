@@ -464,11 +464,11 @@ class Content extends TreeNode {
     }
 
     tabHandler(event: Event): void {
-        // A heading has no indentation action. Keep the browser from moving
-        // focus to its copy-link button or another control in the app.
+        // Neither heading labels nor fence languages have indentation.
+        // Keep browser focus off adjacent copy buttons and app controls.
         if (this.muya.options.githubFormatting && isKeyboardEvent(event)
             && !event.ctrlKey && !event.metaKey && !event.altKey
-            && (this.parent?.blockName === 'atx-heading' || this.parent?.blockName === 'setext-heading')) {
+            && (this.blockName === 'language-input' || this.parent?.blockName === 'atx-heading' || this.parent?.blockName === 'setext-heading')) {
             event.preventDefault();
         }
     }

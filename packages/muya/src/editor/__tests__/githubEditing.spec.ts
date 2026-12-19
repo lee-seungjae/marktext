@@ -32,7 +32,7 @@ function caret(muya: Muya, offset: number) {
 }
 
 describe('editing GitHub documents', () => {
-    it.each(['# title', 'title\n====='])('keeps Tab navigation inside %s without editing', (source) => {
+    it.each(['# title', 'title\n=====', '```js\nbody\n```'])('keeps Tab navigation inside %s without editing', (source) => {
         const muya = boot(source);
         muya.options.githubFormatting = true;
         const block = caret(muya, source.startsWith('#') ? 2 : 0);

@@ -626,6 +626,35 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(raw);
     });
 
+    it.each(['Tab', 'Backspace'])('retains child items when %s promotes a nested label into an empty parent', (key) => {
+        const source = '8. 가나\n9. 다라\n   1. 마바\n   2. - 새글\n        - 첫줄\n        - 끝줄사아\n10. 자차\n';
+        const muya = open(source);
+        const block = parentAt(muya, [0, 'children', 1, 'children', 1, 'children', 1]).firstContentInDescendant()!;
+        expect(block.text).toBe('새글');
+        const offset = key === 'Tab' ? 1 : 0;
+        block.setCursor(offset, offset, true);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: key === 'Tab', bubbles: true, cancelable: true }));
+        muya.flush();
+        const expected = '8. 가나\n9. 다라\n   1. 마바\n   2. 새글\n      - 첫줄\n      - 끝줄사아\n10. 자차\n';
+        expect(muya.getMarkdown(true)).toBe(expected);
+        expect(muya.editor.selection.getTextSelection()?.anchor.offset).toBe(offset);
+        expect(muya.editor.activeContentBlock?.text).toBe('새글');
+        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it('outdents a later child without moving it ahead of the first child', () => {
+        const muya = open('- - A\n  - B\n    - C\n  - D\n- E\n');
+        const block = parentAt(muya, [0, 'children', 0, 'children', 0, 'children', 1]).firstContentInDescendant()!;
+        block.setCursor(1, 1, true);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- - A\n- B\n  - C\n  - D\n- E\n');
+    });
+
     it('keeps the nested checklist under its own label when splitting an empty parent', () => {
         const source = '- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
         const muya = open(source);

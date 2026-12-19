@@ -757,7 +757,9 @@ class ParagraphContent extends Format {
         if (!isListItemBlock(listItem) || !isListBlock(list) || !isListItemBlock(listParent))
             return null;
 
-        return list.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
+        // Only the first inner item can fill an empty parent without
+        // jumping ahead of earlier siblings.
+        return list.prev || listItem.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
     }
 
     private _canIndentListItem() {
@@ -806,8 +808,15 @@ class ParagraphContent extends Format {
         const { start, end } = cursor;
 
         if (type === UnindentType.REPLACEMENT) {
-            const paragraph = parent.clone() as Paragraph;
-            listParent.insertBefore(paragraph, list);
+            // A label-less parent (e.g. "1. - item") adopts the full
+            // item, including its child lists and continuation paragraphs.
+            let paragraph: Nullable<Parent> = null;
+            listItem.forEach((child) => {
+                const copy = (child as Parent).clone() as Parent;
+                listParent.insertBefore(copy, list);
+                if (child === parent)
+                    paragraph = copy;
+            });
 
             if (listItem.isOnlyChild())
                 list.remove();

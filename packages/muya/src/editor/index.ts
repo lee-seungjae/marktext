@@ -364,10 +364,14 @@ export class Editor {
         if (!block?.isParent() || block.muya !== this._muya)
             return;
         const task = block.blockName === 'task-list-item' && range.focusOffset <= 1;
-        const table = block.blockName === 'table' && range.focusOffset === 0;
+        const table = block.blockName === 'table';
         if (!task && !table)
             return;
-        const first = block.firstContentInDescendant();
+        // A range ending after the table wrapper belongs to the next block.
+        // Native insertion into the wrapper can detach that entire block.
+        const first = table && range.focusOffset === range.focusNode.childNodes.length
+            ? block.lastContentInDescendant()?.nextContentInContext()
+            : block.firstContentInDescendant();
         if (!first?.domNode || (task && first.parent?.parent !== block))
             return;
         if (range.isCollapsed)

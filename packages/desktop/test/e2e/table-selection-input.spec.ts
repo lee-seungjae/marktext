@@ -143,3 +143,29 @@ for (const [kind, source, selector] of [
     }
   })
 }
+
+for (const [suffix, selector] of [
+  ['tail', '.mu-paragraph-content'],
+  ['tail\n===', '.mu-setextheading-content'],
+  ['- tail', '.mu-paragraph-content']
+]) {
+  test(`typing across the trailing table boundary preserves ${JSON.stringify(suffix)}`, async() => {
+    const { app, page } = await launchWithMarkdown(markdown + '\n' + suffix + '\n')
+    const errors: string[] = []
+    page.on('pageerror', error => errors.push(error.message))
+    try {
+      const label = page.locator(selector).last()
+      await label.click()
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+      await page.keyboard.press('Shift+ArrowLeft')
+      await page.keyboard.press('x')
+      await expect(label).toHaveText('xtail')
+      await page.keyboard.press('Backspace')
+      await expect(label).toHaveText('tail')
+      await expect(page.locator('td.mu-table-cell')).toHaveText(['alpha', 'bravo', 'charlie', 'delta'])
+      expect(errors).toEqual([])
+    } finally {
+      await app.close()
+    }
+  })
+}

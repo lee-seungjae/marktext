@@ -894,6 +894,19 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(source);
     });
 
+    it('compacts the trailing run after unwrapping the last of several tasks', () => {
+        const source = '- [x] alpha\n\n  more\n- [x] beta\n- gamma\n- delta\n';
+        const muya = open(source);
+        const block = parentAt(muya, [0, 'children', 1]).firstContentInDescendant()!;
+        block.setCursor(0, 0, true);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.getState().at(-1)).toMatchObject({ name: 'bullet-list', meta: { loose: false } });
+        expect(muya.getMarkdown(true)).toContain('- gamma\n- delta');
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
     it('compacts sibling branches across mixed runs on a nested checkbox edit', () => {
         const raw = '- a\n\n  - [ ] b\n  - [x] c\n\n- [ ] d\n\n  - e\n\n  - f\n\n- g\n';
         const muya = open(raw);

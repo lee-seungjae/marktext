@@ -150,9 +150,15 @@ export function collectCandidates(previous: readonly TState[], root: readonly TS
     };
     const cursor = json1.readCursor(op);
     cursor.traverse(null, (component: JSONOpComponent) => {
-        if (edited && component.r !== undefined)
-            survivingRuns(cursor.getPath(), edited);
-        const path = pathAfterEdit(cursor.getPath(), component, op);
+        const original = cursor.getPath();
+        if (edited && component.r !== undefined) {
+            // An unwrapped item may split off the next run while leaving
+            // other items in its own list. Follow that list's neighbours.
+            const removed = atPath(previous, original);
+            const item = isState(removed) && (removed.name === 'list-item' || removed.name === 'task-list-item');
+            survivingRuns(item ? original.slice(0, -2) : original, edited);
+        }
+        const path = pathAfterEdit(original, component, op);
         if (!path)
             return;
         const layout = changesLayout(previous, root, path);

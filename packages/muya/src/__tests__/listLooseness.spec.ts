@@ -392,6 +392,35 @@ describe('list looseness across editing and history', () => {
 describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
+    it.each(['- ', '1. ', '- [ ] ', '- [x] ', '- parent\n  - '])('keeps indentation in the label of %s', (marker) => {
+        const muya = open(`${marker}사아\n`);
+        const label = muya.editor.scrollPage!.lastContentInDescendant()! as Format;
+        label.text = ' 사아';
+        label.setCursor(1, 1, true);
+        label.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+        muya.flush();
+        expect(muya.editor.selection.getTextSelection()!.focus.block.blockName).toBe('paragraph.content');
+        expect(label.text).toMatch(/^ {4,}사아$/);
+        label.text = '    가사아';
+        label.setCursor(5, 5, true);
+        label.checkInlineUpdate();
+        muya.flush();
+        expect(muya.editor.scrollPage!.lastContentInDescendant() === label).toBe(true);
+        expect(label.text).toBe('    가사아');
+    });
+
+    it('still converts a separately indented paragraph below the label to code', () => {
+        const muya = open('- alpha\n\n  body\n');
+        const body = muya.editor.scrollPage!.lastContentInDescendant()! as Format;
+        body.text = '    body';
+        body.setCursor(4, 4, true);
+        body.checkInlineUpdate();
+        muya.flush();
+        const code = muya.editor.scrollPage!.lastContentInDescendant()!;
+        expect(code.blockName).toBe('codeblock.content');
+        expect(code.text).toBe('body');
+    });
+
     it('creates a sibling when the label has no children', () => {
         const muya = open('- alpha\n- delta\n');
         const empty = enterAfterAlpha(muya);

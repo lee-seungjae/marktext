@@ -14,10 +14,22 @@ interface IParagraphSpan {
     states: TState[];
 }
 
+// The first paragraph is the item label. Re-parsing it without the
+// list marker would turn padding into a standalone code block.
+export function isGithubListLabel(content: Content): boolean {
+    const paragraph = content.parent;
+    const item = paragraph?.parent;
+    return content.muya.options.githubFormatting === true && content.blockName === 'paragraph.content'
+        && (item?.blockName === 'list-item' || item?.blockName === 'task-list-item')
+        && paragraph!.isFirstChild();
+}
+
 // Call after editing contiguous sibling paragraphs, with post-edit selection
 // offsets. Code consumes structural indentation, so its endpoints must follow.
 export function convertIndentedParagraphs(contents: Content[], selection: IResolvedTextSelection): void {
     if (!contents.some(content => /^(?: {4}| {0,3}\t)/m.test(content.text)))
+        return;
+    if (isGithubListLabel(contents[0]))
         return;
     const container = contents[0].parent!.parent!;
     if (contents.some(content => content.parent?.parent !== container))

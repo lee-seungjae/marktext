@@ -638,3 +638,20 @@ for (const [kind, child, keys, expected] of [
     }
   })
 }
+
+for (const marker of ['- [ ] ', '- ', '1. ']) {
+  test('Space, Tab and ArrowUp keep typing in the list label — ' + marker.trim(), async() => {
+    const { app, page, filePath } = await launchWithMarkdown(marker + '사아\n')
+    try {
+      const label = page.locator('.mu-container li .mu-paragraph-content')
+      await label.click()
+      for (const key of ['Home', 'Space', 'Tab', 'ArrowUp']) await page.keyboard.press(key)
+      await page.keyboard.insertText('가')
+      await expect(label).toHaveText('가 사아')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(marker + '가     사아\n')
+    } finally {
+      await app.close()
+    }
+  })
+}

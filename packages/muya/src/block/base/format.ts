@@ -18,6 +18,7 @@ import type Parent from './parent';
 import type TreeNode from './treeNode';
 import Content from '../../block/base/content';
 import { moveItemTail } from '../../block/joinParagraphs';
+import { isGithubListLabel } from '../../block/paragraphIndentation';
 import { ScrollPage } from '../../block/scrollPage';
 import {
     CLASS_NAMES,
@@ -818,7 +819,8 @@ class Format extends Content {
                 break;
 
             case !!indentedCodeBlock:
-                this._convertToIndentedCodeBlock();
+                if (!isGithubListLabel(this))
+                    this._convertToIndentedCodeBlock();
                 break;
 
             case !match:

@@ -142,7 +142,7 @@ test('opens a file, edits across modes and saves a clipboard PNG next to the doc
 test('first bitmap waits for Save As and survives reopening from a Korean path', async() => {
   const directory = test.info().outputPath('한글 저장소')
   mkdirSync(directory, { recursive: true })
-  const filePath = path.join(directory, '설계 문서.md')
+  const filePath = path.join(directory, '설계 문서 50% #1 %20.md')
   const { app, page } = await launchElectron([])
   try {
     await waitForEditor(page)
@@ -164,7 +164,7 @@ test('first bitmap waits for Save As and survives reopening from a Korean path',
     await pasteBitmap(app, page)
     await expect(page.locator('.mu-editor img')).toHaveCount(1)
     await saveWithShortcut(app, page)
-    await expect.poll(() => readFileSync(filePath, 'utf8').trim()).toMatch(/^!\[\]\(설계%20문서\.assets\/[a-f0-9-]+\.png\)$/)
+    await expect.poll(() => readFileSync(filePath, 'utf8').trim()).toMatch(/^!\[\]\(설계%20문서%2050%25%20%231%20%2520\.assets\/[a-f0-9-]+\.png\)$/)
   } finally {
     await app.close()
   }

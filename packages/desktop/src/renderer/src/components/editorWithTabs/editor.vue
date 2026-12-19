@@ -134,6 +134,7 @@ import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isMac, animatedScrollTo } from '@/util'
 import { moveImageToFolder } from '@/util/fileSystem'
+import { encodeDirnameForUrl } from '@/util/fileUrl'
 import { guessClipboardFilePath, copyImageToClipboard, readImagePng, clipboardImagePath } from '@/util/clipboard'
 import { dataURLToFile } from '@/util/dataURLToFile'
 import { getCssForOptions, type PdfCssOptions } from '@/util/pdf'
@@ -794,7 +795,10 @@ const saveClipboardBitmap = async (file: File): Promise<string> => {
     const pathname = await imageDocumentPath()
     if (!pathname) return ''
     const bytes = new Uint8Array(await file.arrayBuffer())
-    return await window.fileUtils.saveClipboardAsset(pathname, bytes)
+    // The filesystem returns a literal path. Escape '%' before Muya
+    // treats a filename such as '계획%20안' as an encoded destination.
+    const relative = await window.fileUtils.saveClipboardAsset(pathname, bytes)
+    return encodeDirnameForUrl(relative)
   } catch (error) {
     notice.notify({ title: 'Paste Image', type: 'warning', message: String(error) })
     return ''
@@ -815,7 +819,7 @@ const muyaImageAction = async ({ src }: { src: string }): Promise<string> => {
     if (!relative.startsWith(directory + '/') || relative.split('/').length !== 2) {
       throw new Error('Could not copy the image to the document folder')
     }
-    return relative
+    return encodeDirnameForUrl(relative)
   } catch (error) {
     notice.notify({ title: t('editor.imageDrop.failed'), type: 'warning', message: String(error) })
     return ''

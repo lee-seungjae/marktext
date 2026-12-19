@@ -452,3 +452,48 @@ test('code language commits IME text once and keeps focus after composition', as
     await app.close()
   }
 })
+
+test('IME replaces code through a following paragraph only on commit', async() => {
+  const source = '```\n가나\n```\n\n다라\n'
+  const { app, page, filePath } = await launchWithMarkdown(source)
+  try {
+    const session = await page.context().newCDPSession(page)
+    const code = page.locator('.mu-codeblock-content').first()
+    const paragraph = page.locator('.mu-paragraph-content').first()
+    for (const cancel of [true, false]) {
+      await code.click()
+      await page.evaluate(reverse => {
+        const leaf = (selector: string) => {
+          const node = document.querySelector(selector)
+          const text = node && document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()
+          if (!text) throw new Error('Missing selection endpoint')
+          return text
+        }
+        const a = leaf('.mu-codeblock-content')
+        const b = leaf('.mu-paragraph-content')
+        window.getSelection()?.setBaseAndExtent(reverse ? b : a, 1, reverse ? a : b, 1)
+        document.dispatchEvent(new Event('selectionchange'))
+      }, cancel)
+      for (const text of ['ㅎ', '하', '한']) {
+        await session.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 })
+      }
+      if (cancel) {
+        await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+        await expect(code).toHaveText('가나')
+        await expect(paragraph).toHaveText('다라')
+      } else {
+        await session.send('Input.insertText', { text: '한' })
+        await expect(code).toHaveText('가한라')
+        await expect(paragraph).toHaveCount(0)
+      }
+    }
+    await session.detach()
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('```\n가한라\n```\n')
+    await clickMenuById(app, 'undoMenuItem')
+    await expect(code).toHaveText('가나')
+    await expect(paragraph).toHaveText('다라')
+  } finally {
+    await app.close()
+  }
+})

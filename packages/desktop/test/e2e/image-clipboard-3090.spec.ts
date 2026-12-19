@@ -129,7 +129,7 @@ test.describe('image clipboard interoperability (#3090)', () => {
     await openFile(targetFile)
     await page.locator('.mu-paragraph-content').filter({ hasText: 'destination' }).click()
     await page.keyboard.press(`${modifier}+v`)
-    await expect.poll(() => markdown(page)).toMatch(/src="assets\/[0-9a-f]{40}\.png"/)
+    await expect.poll(() => markdown(page)).toMatch(/src="target\.assets\/[0-9a-f]{40}\.png"/)
     const pasted = await markdown(page)
     for (const attr of ['alt="sample"', 'title="caption"', 'width="48"', 'height="48"', 'data-align="right"']) expect(pasted).toContain(attr)
     const src = pasted.match(/src="([^"]+)"/)?.[1]
@@ -213,7 +213,7 @@ test.describe('image clipboard interoperability (#3090)', () => {
     }, join(fixture, 'source/assets/source.png'))
     await page.locator('.mu-paragraph-content').filter({ hasText: 'target' }).click()
     await page.keyboard.press(`${modifier}+v`)
-    const link = /!\[\]\((assets\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.png)\)/
+    const link = /!\[\]\((source\.assets\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.png)\)/
     await expect.poll(() => markdown(page)).toMatch(link)
     const asset = (await markdown(page)).match(link)?.[1]
     if (!asset) throw new Error('Missing bitmap link')

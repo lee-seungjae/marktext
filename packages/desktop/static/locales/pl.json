@@ -978,7 +978,7 @@
   "editor": {
     "imageDrop": {
       "saveTitle": "Zapisz dokument, aby użyć względnego folderu obrazów",
-      "saveMessage": "Zapisanie dokumentu spowoduje umieszczenie obrazu w skonfigurowanym folderze względnym. Anulowanie spowoduje umieszczenie obrazu w globalnym folderze obrazów.",
+      "saveMessage": "Najpierw zapisz dokument, aby zapisać obraz obok niego. Jeśli anulujesz, obraz nie zostanie wstawiony.",
       "failed": "Nie udało się wstawić obrazu"
     },
     "export": {

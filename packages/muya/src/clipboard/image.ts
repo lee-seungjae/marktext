@@ -85,6 +85,18 @@ function withImageSource(markdown: string, src: string): string {
         .join(' ')}>`;
 }
 
+async function copyLocalImage(clipboard: Clipboard, src: string) {
+    const { clipboardImageAction, githubFormatting } = clipboard.muya.options;
+    try {
+        if (clipboardImageAction)
+            return await clipboardImageAction(src);
+    }
+    catch {
+        // Only traditional hosts allow an absolute reference after a failed copy.
+    }
+    return githubFormatting ? '' : src;
+}
+
 export async function pasteClipboardImage(clipboard: Clipboard, image: IClipboardImage | File): Promise<void> {
     const { muya } = clipboard;
     const selected = clipboard.selection.image;
@@ -103,13 +115,9 @@ export async function pasteClipboardImage(clipboard: Clipboard, image: IClipboar
         markdown = imageToMarkdown({ src });
     }
     else if (image.documentId !== (muya.options.documentId?.() ?? '') && image.src.startsWith('file:')) {
-        let src = image.src;
-        try {
-            src = await muya.options.clipboardImageAction?.(src) || src;
-        }
-        catch {
-            // An absolute reference still works if copying/uploading the asset fails.
-        }
+        const src = await copyLocalImage(clipboard, image.src);
+        if (!src)
+            return;
         markdown = withImageSource(image.markdown, src);
     }
     else {

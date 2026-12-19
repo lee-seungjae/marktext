@@ -71,19 +71,19 @@ describe('dropped images in a never-saved document', () => {
   })
 
   it.each(['cancel', 'close'])(
-    'uses the original image action after dismissing the prompt with %s',
+    'cancels insertion after dismissing the prompt with %s',
     async(reason) => {
       confirm.mockRejectedValueOnce(reason)
-      expect(await beforeImageDrop()).toBe(true)
+      expect(await beforeImageDrop()).toBe(false)
       expect(save).not.toHaveBeenCalled()
       expect(file.pathname).toBe('')
       expect(notify).not.toHaveBeenCalled()
     }
   )
 
-  it('continues with the original action when the native save dialog is canceled', async() => {
+  it('stops when the native save dialog is canceled', async() => {
     save.mockResolvedValueOnce({ status: 'canceled' })
-    expect(await beforeImageDrop()).toBe(true)
+    expect(await beforeImageDrop()).toBe(false)
     expect(file.pathname).toBe('')
     expect(notify).not.toHaveBeenCalled()
   })
@@ -101,20 +101,20 @@ describe('dropped images in a never-saved document', () => {
   })
 
   it.each(['folder', 'upload', 'path'])(
-    'keeps existing %s behavior when a prompt is unnecessary',
+    'does not prompt a saved file with a legacy %s preference',
     async(mode) => {
       preferences.imageInsertAction = mode
-      if (mode === 'folder') file.pathname = '/notes/existing.md'
-      expect(beforeImageDrop()).toBeUndefined()
+      file.pathname = '/notes/existing.md'
+      expect(await beforeImageDrop()).toBe(true)
       expect(confirm).not.toHaveBeenCalled()
       expect(save).not.toHaveBeenCalled()
     }
   )
 
-  it('keeps the global-directory behavior when relative directories are disabled', async() => {
+  it('requires saving despite a legacy global-directory preference', async() => {
     preferences.imagePreferRelativeDirectory = false
-    expect(beforeImageDrop()).toBeUndefined()
-    expect(confirm).not.toHaveBeenCalled()
+    expect(await beforeImageDrop()).toBe(true)
+    expect(confirm).toHaveBeenCalledOnce()
   })
 
   it('does not save or insert into a different tab after the prompt', async() => {

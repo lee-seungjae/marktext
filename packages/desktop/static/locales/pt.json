@@ -978,7 +978,7 @@
   "editor": {
     "imageDrop": {
       "saveTitle": "Salve o documento para usar uma pasta relativa de imagens",
-      "saveMessage": "Ao salvar o documento, a imagem será armazenada na pasta relativa configurada. Se você cancelar, a imagem será armazenada na pasta global de imagens.",
+      "saveMessage": "Salve primeiro o documento para armazenar a imagem ao lado dele. Se cancelar, a imagem não será inserida.",
       "failed": "Não foi possível inserir a imagem"
     },
     "export": {

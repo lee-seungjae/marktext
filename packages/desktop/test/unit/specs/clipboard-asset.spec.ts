@@ -25,9 +25,18 @@ it('creates document-relative PNG paths and retries without overwriting an exist
   uuid.mockReturnValueOnce('first').mockReturnValueOnce('first').mockReturnValueOnce('second')
   const original = await saveClipboardAsset(document, Buffer.from('original'))
   const next = await saveClipboardAsset(document, Buffer.from('new'))
-  expect(original).toBe('assets/first.png')
-  expect(next).toBe('assets/second.png')
+  expect(original).toBe('설계 문서.assets/first.png')
+  expect(next).toBe('설계 문서.assets/second.png')
   expect(await readFile(path.join(directory, original), 'utf8')).toBe('original')
   expect(await readFile(path.join(directory, next), 'utf8')).toBe('new')
-  expect((await readdir(directory)).sort()).toEqual(['assets', '설계 문서.md'])
+  expect((await readdir(directory)).sort()).toEqual(['설계 문서.assets', '설계 문서.md'])
+})
+
+it('isolates documents in the same directory and removes only the final extension', async() => {
+  uuid.mockReturnValue('shared')
+  for (const name of ['Design', 'Design.v2']) {
+    const asset = await saveClipboardAsset(path.join(directory, name + '.md'), Buffer.from(name))
+    expect(asset).toBe(`${name}.assets/shared.png`)
+    expect(await readFile(path.join(directory, asset), 'utf8')).toBe(name)
+  }
 })

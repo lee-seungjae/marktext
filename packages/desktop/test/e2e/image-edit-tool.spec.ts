@@ -180,6 +180,7 @@ test('choosing a local image hides the selector after closing and reopening all 
       await expect(page.locator('.editor-component')).toHaveCount(1)
     }
     await app.evaluate(({ dialog }, selected) => {
+      dialog.showSaveDialog = async() => ({ canceled: false, filePath: selected + '.md' })
       dialog.showOpenDialog = async() => ({
         canceled: false,
         filePaths: [selected]
@@ -193,7 +194,7 @@ test('choosing a local image hides the selector after closing and reopening all 
     await selector.locator('button.select').click()
     await expect(page.locator('.editor-component .mu-image-container img')).toHaveAttribute(
       'src',
-      /selected\.svg(?:\?|$)/
+      /selected\.svg\.assets\/[a-f0-9]{40}\.svg(?:\?|$)/
     )
     await expect.poll(() => toolShown(page)).toBe(false)
     await expect(page.locator('.mu-image-selector')).toHaveCount(1)

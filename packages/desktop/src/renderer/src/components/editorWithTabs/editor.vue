@@ -133,7 +133,7 @@ import Printer from '@/services/printService'
 import { SpellcheckerLanguageCommand } from '@/commands'
 import { SpellChecker } from '@/spellchecker'
 import { isMac, animatedScrollTo } from '@/util'
-import { moveImageToFolder, uploadImage } from '@/util/fileSystem'
+import { moveImageToFolder } from '@/util/fileSystem'
 import { guessClipboardFilePath, copyImageToClipboard, readImagePng, clipboardImagePath } from '@/util/clipboard'
 import { dataURLToFile } from '@/util/dataURLToFile'
 import { getCssForOptions, type PdfCssOptions } from '@/util/pdf'
@@ -152,7 +152,7 @@ import {
 } from '../../services/documentMode'
 import { popupContextMenu } from '../../contextMenu/popupMenu'
 import { useEditorStore } from '@/store/editor'
-import { useProjectStore } from '@/store/project'
+import { imageAssetDirectory } from '@shared/imageAssets'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
 import { SyntheticHistory, type IFileHistoryLike } from './syntheticHistory'
@@ -175,7 +175,6 @@ const props = defineProps<{
 const preferencesStore = usePreferencesStore()
 const editorStore = useEditorStore()
 const commandCenterStore = useCommandCenterStore()
-const projectStore = useProjectStore()
 
 const {
   autoPairBracket,
@@ -212,11 +211,6 @@ const {
   autoCheck,
   editorLineWidth,
   wrapCodeBlocks,
-  imageInsertAction,
-  imagePreferRelativeDirectory,
-  imageRelativeDirectoryBase,
-  imageRelativeDirectoryName,
-  imageFolderPath,
   theme,
   mermaidLightTheme,
   mermaidDarkTheme,
@@ -787,16 +781,18 @@ const imagePathAutoComplete = async (src: string) => {
   })
 }
 
-const saveClipboardBitmap = async (file: File): Promise<string> => {
+const imageDocumentPath = async (): Promise<string> => {
   const tab = currentFile.value
   if (!tab || tab.readOnly) return ''
+  if (tab.pathname && !tab.isPendingCreation) return tab.pathname
+  const result = await editorStore.FILE_SAVE({ waitForResult: true })
+  return result?.status === 'saved' && currentFile.value?.id === tab.id ? result.pathname : ''
+}
+
+const saveClipboardBitmap = async (file: File): Promise<string> => {
   try {
-    let pathname = tab.pathname
-    if (!pathname || tab.isPendingCreation) {
-      const result = await editorStore.FILE_SAVE({ waitForResult: true })
-      if (result?.status !== 'saved' || currentFile.value?.id !== tab.id) return ''
-      pathname = result.pathname
-    }
+    const pathname = await imageDocumentPath()
+    if (!pathname) return ''
     const bytes = new Uint8Array(await file.arrayBuffer())
     return await window.fileUtils.saveClipboardAsset(pathname, bytes)
   } catch (error) {
@@ -805,132 +801,26 @@ const saveClipboardBitmap = async (file: File): Promise<string> => {
   }
 }
 
-const imageAction = async (
-  image: string | File,
-  id: string | null,
-  alt: string = ''
-): Promise<string> => {
-  if (!currentFile.value) return ''
-  const { filename, pathname: currentPathname } = currentFile.value
-
-  // A pasted screenshot / bitmap clipboard comes in as a `data:` URL string
-  // rather than a file path. `moveImageToFolder` and `uploadImage` treat any
-  // string as a local path, which would silently keep the base64 inline — so
-  // normalize it back into a `File` up front and let the branches below handle
-  // it as binary.
-  if (typeof image === 'string' && image.startsWith('data:')) {
-    const file = dataURLToFile(image)
-    if (file) image = file
-  }
-
-  const isTabSavedOnDisk = !!currentPathname && !currentFile.value.isPendingCreation
-  let relativeBasePath: string | null = isTabSavedOnDisk
-    ? window.path.dirname(currentPathname)
-    : null
-  if (isTabSavedOnDisk && imageRelativeDirectoryBase.value !== 'file') {
-    const rootPath = projectStore.ROOT_BASE(currentPathname)
-    if (rootPath && window.fileUtils.isChildOfDirectory(rootPath, currentPathname)) {
-      relativeBasePath = rootPath
+const muyaImageAction = async ({ src }: { src: string }): Promise<string> => {
+  if (/^https?:\/\//i.test(src)) return src
+  try {
+    const pathname = await imageDocumentPath()
+    if (!pathname) return ''
+    const directory = imageAssetDirectory(window.path.basename(pathname))
+    const output = window.path.join(window.path.dirname(pathname), directory)
+    const image = src.startsWith('data:') ? dataURLToFile(src) : src
+    if (!image) return ''
+    const saved = await moveImageToFolder(pathname, image, output, true, pathname)
+    const relative = saved.replaceAll('\\', '/')
+    if (!relative.startsWith(directory + '/') || relative.split('/').length !== 2) {
+      throw new Error('Could not copy the image to the document folder')
     }
+    return relative
+  } catch (error) {
+    notice.notify({ title: t('editor.imageDrop.failed'), type: 'warning', message: String(error) })
+    return ''
   }
-
-  const getResolvedImagePath = (imagePath: string) => {
-    const replacement = isTabSavedOnDisk
-      ? filename.replace(/\.[^/.]+$/, '')
-      : ''
-    return imagePath.replace(/\${filename}/g, () => replacement)
-  }
-
-  const resolvedGlobalImageFolderPath = getResolvedImagePath(imageFolderPath.value)
-  const resolvedImageRelativeDirectoryName = getResolvedImagePath(imageRelativeDirectoryName.value)
-  const resolvedImageRelativeFullDirectoryPath = relativeBasePath
-    ? window.path.join(relativeBasePath, resolvedImageRelativeDirectoryName)
-    : null
-  let destImagePath = ''
-  switch (imageInsertAction.value) {
-    case 'upload': {
-      try {
-        destImagePath = (await uploadImage(
-          currentPathname,
-          image,
-          preferencesStore.$state as unknown as import('@/util/fileSystem').UploadImagePreferences
-        )) as string
-      } catch (err) {
-        notice.notify({
-          title: 'Upload Image',
-          type: 'warning',
-          message: err as string
-        })
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          image,
-          resolvedGlobalImageFolderPath
-        )) as string
-      }
-      break
-    }
-    case 'folder': {
-      if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
-        // `image` may be a path string (paste/drag/image-selector) — pass
-        // `currentPathname` so moveImageToFolder can resolve relative paths
-        // via `path.dirname(pathname)` instead of crashing on `dirname(null)`.
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          image,
-          resolvedImageRelativeFullDirectoryPath as string,
-          true,
-          currentPathname
-        )) as string
-      } else {
-        destImagePath = (await moveImageToFolder(
-          currentPathname,
-          image,
-          resolvedGlobalImageFolderPath
-        )) as string
-      }
-      break
-    }
-    case 'path': {
-      if (typeof image === 'string') {
-        destImagePath = image
-      } else {
-
-        if (isTabSavedOnDisk && imagePreferRelativeDirectory.value) {
-          destImagePath = (await moveImageToFolder(
-            null as unknown as string,
-            image,
-            resolvedImageRelativeFullDirectoryPath as string,
-            true,
-            currentPathname
-          )) as string
-        } else {
-          destImagePath = (await moveImageToFolder(
-            currentPathname,
-            image,
-            resolvedGlobalImageFolderPath
-          )) as string
-        }
-      }
-      break
-    }
-  }
-
-  if (id && sourceCode.value) {
-    bus.emit('image-action', {
-      id,
-      result: destImagePath,
-      alt
-    })
-  }
-  return destImagePath
 }
-
-// Adapt the engine's `imageAction` contract (`{ src, alt, title }`) to the
-// desktop's `imageAction(image, id, alt)`. The engine handles a single inline
-// image edit (no `id` round-trip / source-mode bus event), so we pass `null`
-// for `id`.
-const muyaImageAction = (state: { src: string; alt?: string; title?: string }): Promise<string> =>
-  imageAction(state.src, null, state.alt ?? '')
 
 const imagePathPicker = () => {
   return editorStore.ASK_FOR_IMAGE_PATH()
@@ -1816,7 +1706,7 @@ onMounted(() => {
     clipboardWriteText: window.electron.clipboard.writeText,
     documentId: () => currentFile.value?.pathname || currentFile.value?.id || '',
     clipboardWriteImage: (data) => copyImageToClipboard(() => readImagePng(data.src), data),
-    clipboardImageAction: (src) => imageAction(clipboardImagePath(src), null),
+    clipboardImageAction: (src) => muyaImageAction({ src: clipboardImagePath(src) }),
     fetchLinkHtml: (url) => window.electron.fetchLinkHtml(url),
     // Clipboard and drag-drop handlers read these callbacks from engine options, separately from ImageEditTool.
     imageAction: muyaImageAction,

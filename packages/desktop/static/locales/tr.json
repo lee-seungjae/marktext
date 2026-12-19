@@ -978,7 +978,7 @@
   "editor": {
     "imageDrop": {
       "saveTitle": "Göreli resim klasörünü kullanmak için belgeyi kaydedin",
-      "saveMessage": "Belgeyi kaydettiğinizde resim, yapılandırılan göreli klasöre kaydedilir. İptal ederseniz resim, genel resim klasörüne kaydedilir.",
+      "saveMessage": "Görseli belgenin yanına kaydetmek için önce belgeyi kaydedin. İptal ederseniz görsel eklenmez.",
       "failed": "Resim eklenemedi"
     },
     "export": {

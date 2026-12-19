@@ -978,7 +978,7 @@
   "editor": {
     "imageDrop": {
       "saveTitle": "Enregistrer le document pour utiliser un dossier relatif pour les images",
-      "saveMessage": "Si vous enregistrez le document, l’image sera stockée dans le dossier relatif configuré. Si vous annulez, l’image sera stockée dans le dossier global des images.",
+      "saveMessage": "Enregistrez d’abord le document pour placer l’image à côté de celui-ci. Si vous annulez, l’image ne sera pas insérée.",
       "failed": "Impossible d’insérer l’image"
     },
     "export": {

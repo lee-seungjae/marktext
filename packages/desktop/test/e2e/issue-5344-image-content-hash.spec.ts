@@ -24,7 +24,7 @@ const PNG = Buffer.from(
 const CHANGED_PNG = Buffer.concat([PNG, Buffer.from('changed')])
 
 const srcInput = '.mu-image-selector input.src'
-const COPIED_IMAGE_LINK = /!\[\]\((assets\/[0-9a-f]{40}\.png)\)/
+const COPIED_IMAGE_LINK = /!\[\]\((note\.assets\/[0-9a-f]{40}\.png)\)/
 
 const insertImageFromPath = async(
   page: Page,
@@ -61,10 +61,6 @@ test.describe('Copy image to the relative assets folder', () => {
     page = launched.page
     docDir = path.dirname(launched.filePath)
     sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'marktext-e2e-image-src-'))
-    await page.evaluate((payload) => {
-      window.electron.ipcRenderer.send('mt::set-user-preference', payload)
-    }, { imageInsertAction: 'folder', imagePreferRelativeDirectory: true })
-    await page.waitForTimeout(500)
   })
 
   test.afterAll(async() => {

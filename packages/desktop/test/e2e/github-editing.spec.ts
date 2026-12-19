@@ -131,7 +131,7 @@ test('opens a file, edits across modes and saves a clipboard PNG next to the doc
     )).toBe(true)
     await saveWithShortcut(app, page)
     const read = () => readFileSync(filePath, 'utf8')
-    await expect.poll(read).toMatch(/^Source mode!\[\]\(assets\/[a-f0-9-]+\.png\)\r\n\r\n한글\r\n문단$/)
+    await expect.poll(read).toMatch(/^Source mode!\[\]\(note\.assets\/[a-f0-9-]+\.png\)\r\n\r\n한글\r\n문단$/)
     const asset = read().split('(')[1].split(')')[0]
     expect(readFileSync(path.join(path.dirname(filePath), asset)).subarray(1, 4).toString()).toBe('PNG')
   } finally {
@@ -164,7 +164,7 @@ test('first bitmap waits for Save As and survives reopening from a Korean path',
     await pasteBitmap(app, page)
     await expect(page.locator('.mu-editor img')).toHaveCount(1)
     await saveWithShortcut(app, page)
-    await expect.poll(() => readFileSync(filePath, 'utf8').trim()).toMatch(/^!\[\]\(assets\/[a-f0-9-]+\.png\)$/)
+    await expect.poll(() => readFileSync(filePath, 'utf8').trim()).toMatch(/^!\[\]\(설계%20문서\.assets\/[a-f0-9-]+\.png\)$/)
   } finally {
     await app.close()
   }

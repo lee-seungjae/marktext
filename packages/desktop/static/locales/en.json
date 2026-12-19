@@ -978,7 +978,7 @@
   "editor": {
     "imageDrop": {
       "saveTitle": "Save document to use a relative image directory",
-      "saveMessage": "Saving the document will store the image in the configured relative directory. Canceling will store the image in the global image directory.",
+      "saveMessage": "Save the document first to store the image beside it. Cancel to skip inserting the image.",
       "failed": "Could not insert the image"
     },
     "export": {

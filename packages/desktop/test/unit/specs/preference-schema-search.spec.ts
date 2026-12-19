@@ -3,14 +3,12 @@ import { getTranslatedSearchContent, matchesSearch } from '../../../src/renderer
 
 vi.mock('../../../src/renderer/src/i18n', () => ({ t: (key: string) => key }))
 
-it('finds the relative image copy location by its key and label', () => {
-  const entries = getTranslatedSearchContent()
-  for (const query of ['imageRelativeDirectoryBase', 'Copy image relative to']) {
-    const result = entries.filter(entry => matchesSearch(entry, query))
-    expect(result).toContainEqual(expect.objectContaining({
-      key: 'imageRelativeDirectoryBase',
-      routeCategory: 'images'
-    }))
+it('hides image storage and upload preferences while retaining export controls', () => {
+  const keys = getTranslatedSearchContent().map(entry => entry.key)
+  expect(keys).toContain('showPandocConvert')
+  for (const key of ['imageInsertAction', 'imageFolderPath', 'imagePreferRelativeDirectory',
+    'imageRelativeDirectoryBase', 'imageRelativeDirectoryName', 'imageUploader', 'cliScript']) {
+    expect(keys).not.toContain(key)
   }
 })
 
@@ -57,7 +55,7 @@ it('finds CJK compatibility by its key, label and CommonMark explanation', () =>
 
 it('includes auxiliary controls and searches real labels, descriptions and stable IDs', () => {
   const entries = getTranslatedSearchContent()
-  for (const key of ['treePathExcludePatterns', 'customCss', 'imageFolderPath', 'imageUploader']) {
+  for (const key of ['treePathExcludePatterns', 'customCss']) {
     expect(entries.some(entry => entry.key === key)).toBe(true)
   }
   const task = entries.find(entry => entry.key === 'autoCheck')

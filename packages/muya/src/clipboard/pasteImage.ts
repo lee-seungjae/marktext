@@ -67,6 +67,17 @@ export async function insertImageSrc(
         return;
     }
 
+    if (clipboard.muya.options.githubFormatting) {
+        const selection = JSON.stringify(clipboard.muya.getSelectionState());
+        const original = anchorBlock.text;
+        const saved = await imageAction({ src, alt: '', title: '' });
+        if (saved && !clipboard.muya.isReadOnly && clipboard.muya.isBlockInDocument(anchorBlock)
+            && anchorBlock.text === original && JSON.stringify(clipboard.muya.getSelectionState()) === selection) {
+            insertImageText(anchorBlock, saved);
+        }
+        return;
+    }
+
     const id = `loading-${getUniqueId()}`;
     const placeholderText = insertImageText(anchorBlock, src, id);
 
@@ -179,6 +190,16 @@ export async function replaceImageAt(
         spliceImageText(block, range, src);
         reselectImageAt(clipboard, block, range.start);
 
+        return;
+    }
+
+    if (clipboard.muya.options.githubFormatting) {
+        const original = block.text;
+        const saved = await imageAction({ src, alt: '', title: '' });
+        if (saved && !clipboard.muya.isReadOnly && clipboard.muya.isBlockInDocument(block) && block.text === original) {
+            spliceImageText(block, range, saved);
+            reselectImageAt(clipboard, block, range.start);
+        }
         return;
     }
 

@@ -978,7 +978,7 @@
   "editor": {
     "imageDrop": {
       "saveTitle": "Salva il documento per usare una cartella relativa per le immagini",
-      "saveMessage": "Se si salva il documento, l’immagine verrà memorizzata nella cartella relativa configurata. Se si annulla, l’immagine verrà memorizzata nella cartella globale delle immagini.",
+      "saveMessage": "Salva prima il documento per archiviare l’immagine accanto al documento. Se annulli, l’immagine non verrà inserita.",
       "failed": "Impossibile inserire l’immagine"
     },
     "export": {

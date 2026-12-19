@@ -186,9 +186,9 @@ export const usePreferencesStore = defineStore('preferences', {
     textDirection: 'ltr',
     hideQuickInsertHint: false,
     imageInsertAction: 'folder',
-    imagePreferRelativeDirectory: false,
+    imagePreferRelativeDirectory: true,
     imageRelativeDirectoryBase: 'file',
-    imageRelativeDirectoryName: 'assets',
+    imageRelativeDirectoryName: '${filename}.assets',
     hideLinkPopup: false,
     autoCheck: false,
 

@@ -156,6 +156,17 @@ describe('internal image paste precedence', () => {
         expect(target.getMarkdown()).toBe('![alt](file:///docs/assets/source.png "caption")\n');
     });
 
+    it.each(['cancel', 'error'])('does not leak a file URL on cross-document copy %s in GitHub mode', async (reason) => {
+        const data = copyData();
+        const target = boot('![old](old.png)', '/elsewhere/target.md', {
+            githubFormatting: true,
+            clipboardImageAction: reason === 'cancel' ? vi.fn().mockResolvedValue('') : vi.fn().mockRejectedValue(new Error('offline')),
+        });
+        selectImage(target);
+        await target.editor.clipboard.pasteHandler(pasteEvent(data));
+        expect(target.getMarkdown()).toBe('![old](old.png)\n');
+    });
+
     it('does not apply a delayed asset result after the target document changes', async () => {
         const data = copyData();
         let resolve!: (src: string) => void;

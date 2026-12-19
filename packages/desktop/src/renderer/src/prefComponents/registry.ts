@@ -15,7 +15,7 @@ export interface PreferenceDefinition {
 
 // IDs are persisted keys where available; auxiliary controls use stable UI IDs.
 export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
-  "imageInsertAction": { "category": "images", "label": "preferences.image.defaultBehavior" },
+  "imageInsertAction": { "hidden": true, "category": "images", "label": "preferences.image.defaultBehavior" },
   "defaultOpenMode": {
     "category": "general",
     "label": "readingMode.defaultMode",
@@ -309,16 +309,19 @@ export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
     "fallback": "followSystemTheme"
   },
   "imagePreferRelativeDirectory": {
+    "hidden": true,
     "section": "imageFolder",
     "category": "images",
     "label": "preferences.image.folderSetting.preferRelative"
   },
   "imageRelativeDirectoryName": {
+    "hidden": true,
     "section": "imageFolder",
     "category": "images",
     "label": "preferences.image.folderSetting.relativeFolderName"
   },
   "imageRelativeDirectoryBase": {
+    "hidden": true,
     "section": "imageFolder",
     "category": "images",
     "label": "preferences.image.folderSetting.relativeCopyLocation"
@@ -381,16 +384,19 @@ export const preferenceDefinitions: Record<string, PreferenceDefinition> = {
     "label": "preferences.theme.customCss"
   },
   "imageUploader": {
+    "hidden": true,
     "section": "imageUploader",
     "category": "images",
     "label": "preferences.image.uploader.title"
   },
   "imageFolderPath": {
+    "hidden": true,
     "section": "imageFolder",
     "category": "images",
     "label": "preferences.image.folderSetting.globalFolder"
   },
   "cliScript": {
+    "hidden": true,
     "section": "imageUploader",
     "category": "images",
     "label": "preferences.image.uploader.scriptLocation",

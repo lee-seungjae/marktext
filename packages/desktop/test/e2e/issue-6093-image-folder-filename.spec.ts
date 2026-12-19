@@ -49,10 +49,10 @@ for (const name of ['price$$list', 'notes$&todo']) {
     const { app, page } = await launchElectron([document], {
       preferences: {
         language: 'en',
-        imageInsertAction: 'folder',
-        imagePreferRelativeDirectory: true,
+        imageInsertAction: 'upload',
+        imagePreferRelativeDirectory: false,
         imageRelativeDirectoryBase: 'file',
-        imageRelativeDirectoryName: '${filename}.assets'
+        imageRelativeDirectoryName: 'ignored'
       }
     })
     try {

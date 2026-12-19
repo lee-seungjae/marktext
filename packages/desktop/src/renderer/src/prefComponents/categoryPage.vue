@@ -27,10 +27,9 @@
         />
       </template>
     </editor-settings>
-    <image-settings
-      v-if="category === 'images'"
-      embedded
-    />
+    <p v-if="category === 'images'">
+      {{ t('preferences.image.title') }} · <code>Design.md → Design.assets/</code>
+    </p>
   </div>
 </template>
 
@@ -41,7 +40,6 @@ import GeneralSettings from './general/index.vue'
 import EditorSettings from './editor/index.vue'
 import ThemeSettings from './theme/index.vue'
 import SpellcheckerSettings from './spellchecker/index.vue'
-import ImageSettings from './image/index.vue'
 
 defineProps<{ category: PreferenceCategoryId }>()
 const { t } = useI18n()

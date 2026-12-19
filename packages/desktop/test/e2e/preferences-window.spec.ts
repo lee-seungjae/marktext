@@ -57,8 +57,7 @@ test('settings search focuses the exact control, including repeated selections',
       await expect(settings.locator('.pref-autocomplete')).toBeHidden()
     }
     await search.fill('imageRelativeDirectoryName')
-    await settings.locator('.pref-autocomplete').getByText(en.preferences.image.folderSetting.relativeFolderName, { exact: true }).click()
-    await expect(settings.locator('#setting-imageRelativeDirectoryName')).toBeFocused()
+    await expect(settings.locator('.pref-autocomplete li')).toHaveCount(0)
     await expectNoRendererErrors(app)
   } finally {
     await app.close()
@@ -141,135 +140,27 @@ test('theme picker keeps fixed and system theme choices separate and preserves c
   }
 })
 
-test('Pandoc and PicGo share explicit checking, found, missing and failed states', async() => {
-  const { app, page } = await launchWithMarkdown('# Command detection\n', {
+test('image storage is fixed even with legacy uploader preferences and Pandoc remains accessible', async() => {
+  const { app, page } = await launchWithMarkdown('# Image settings\n', {
     preferences: { language: 'en', imageInsertAction: 'upload' }, suppressErrorDialog: true
   })
   try {
     const probes = await app.evaluateHandle(({ ipcMain }) => {
-      const state = {
-        picgo: false,
-        pandoc: null as string | null,
-        fail: false,
-        block: false,
-        release: undefined as ((found: boolean) => void) | undefined
-      }
+      const state = { pandoc: null as string | null }
       ipcMain.removeHandler('mt::pandoc::command')
       ipcMain.handle('mt::pandoc::command', () => ({ command: state.pandoc }))
-      ipcMain.removeHandler('mt::cmd::exists')
-      ipcMain.handle('mt::cmd::exists', (_event, name: string) => {
-        if (name !== 'picgo') return true
-        if (state.fail) throw new Error('Simulated command detection failure')
-        if (state.block) return new Promise<boolean>(resolve => { state.release = resolve })
-        return state.picgo
-      })
       return state
     })
     const settings = await openSettings(app, page)
     await settings.getByRole('button', { name: 'Images & export', exact: true }).click()
+    await expect(settings.locator('.pref-images')).toContainText('Design.md → Design.assets/')
+    await expect(settings.locator('[id^="setting-image"], #setting-cliScript, .image-folder, .picgo')).toHaveCount(0)
     const pandoc = settings.locator('.pref-general .command-detection')
-    const picgo = settings.locator('.picgo .command-detection')
     await expect(pandoc).toHaveAttribute('data-state', 'not-found')
-    await expect(picgo).toHaveAttribute('data-state', 'not-found')
-    await probes.evaluate(state => { state.picgo = true; state.pandoc = '/test/pandoc'; state.block = true })
-    await picgo.getByRole('button', { name: 'Check again', exact: true }).click()
-    await expect(picgo).toHaveAttribute('data-state', 'checking')
-    await expect(picgo.getByRole('status')).toHaveText('Checking…')
-    await expect(picgo.getByRole('button')).toBeDisabled()
-    await probes.evaluate(state => { state.block = false; state.release?.(state.picgo) })
-    await expect(picgo).toHaveAttribute('data-state', 'found')
+    await probes.evaluate(state => { state.pandoc = '/test/pandoc' })
     await pandoc.getByRole('button', { name: 'Check again', exact: true }).click()
     await expect(pandoc).toHaveAttribute('data-state', 'found')
     await expect(pandoc.getByRole('status')).toContainText('/test/pandoc')
-    await probes.evaluate(state => { state.fail = true })
-    await picgo.getByRole('button', { name: 'Check again', exact: true }).click()
-    await expect(picgo).toHaveAttribute('data-state', 'failed')
-    await settings.locator('.debug-info summary').click()
-    await expect(settings.locator('.debug-info pre')).toContainText('Simulated command detection failure')
-    await expectNoRendererErrors(app)
-  } finally {
-    await app.close()
-  }
-})
-
-test('uploader keeps its complete offline guide and persists a custom script', async() => {
-  const { app, page } = await launchWithMarkdown('# Uploader settings\n', {
-    preferences: { language: 'en', imageInsertAction: 'path' }, suppressErrorDialog: true
-  })
-  try {
-    let settings = await openSettings(app, page)
-    await settings.locator('.pref-sidebar input').fill('imageUploader')
-    await settings.locator('.pref-autocomplete li').first().click()
-    const guide = settings.locator('.uploader-guide')
-    await expect(guide).not.toHaveAttribute('open', '')
-    await guide.locator('summary').click()
-    await expect(guide.locator('code').filter({ hasText: 'picgo set uploader' })).toBeVisible()
-    await expect(guide.locator('code').filter({ hasText: 'picgo config' })).toBeVisible()
-    await settings.locator('#setting-imageUploader .el-select__wrapper').click()
-    await settings.getByRole('option', { name: 'CLI Script', exact: true }).click()
-    const script = settings.locator('#setting-cliScript input')
-    await script.fill(process.execPath)
-    const dataDirectory = await app.evaluate(({ app }) => app.getPath('userData'))
-    const savedScript = () => JSON.parse(readFileSync(join(dataDirectory, 'dataCenter.json'), 'utf8')).cliScript
-    await expect.poll(savedScript).toBe(process.execPath)
-    await expect(settings.locator('#setting-imageUploader').getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
-    await expect(settings.locator('#setting-cliScript .el-input__wrapper')).toHaveCSS('height', '36px')
-    await expect(settings.locator('#setting-imageUploader .el-select__wrapper')).toHaveCSS('height', '36px')
-    await script.fill(join(dataDirectory, 'missing-script'))
-    await expect(settings.locator('#setting-cliScript [role="alert"]')).toBeVisible()
-    expect(savedScript()).toBe(process.execPath)
-    await expect.poll(async() => (await preferences(app)).imageInsertAction).toBe('path')
-    await closeSettings(app, settings)
-    await expect.poll(() => app.windows().length).toBe(1)
-    settings = await openSettings(app, page)
-    await settings.locator('.pref-sidebar input').fill('imageUploader')
-    await settings.locator('.pref-autocomplete li').first().click()
-    await expect(settings.locator('#setting-cliScript input')).toHaveValue(process.execPath)
-    await expectNoRendererErrors(app)
-  } finally {
-    await app.close()
-  }
-})
-
-test('image insertion behavior switches its related settings and preserves search access', async() => {
-  const { app, page } = await launchWithMarkdown('# Image settings\n', {
-    preferences: { language: 'en', imageInsertAction: 'path' }, suppressErrorDialog: true
-  })
-  try {
-    const settings = await openSettings(app, page)
-    await settings.getByRole('button', { name: 'Images & export', exact: true }).click()
-    await expect(settings.getByRole('heading', { name: 'Image', exact: true })).toBeVisible()
-    const folder = settings.locator('.image-folder')
-    const uploader = settings.locator('#setting-imageUploader')
-    await expect(folder).toBeVisible()
-    await expect(uploader).toHaveCount(0)
-    const chooseAction = async(label: string) => {
-      await settings.locator('#setting-imageInsertAction .el-select__wrapper').click()
-      await settings.getByRole('option', { name: label, exact: true }).click()
-    }
-    await chooseAction('Upload to cloud')
-    await expect(uploader).toBeVisible()
-    await expect(folder).toHaveCount(0)
-    await expect.poll(async() => (await preferences(app)).imageInsertAction).toBe('upload')
-    await settings.locator('.pref-sidebar input').fill('imageRelativeDirectoryBase')
-    await settings.locator('.pref-autocomplete li').first().click()
-    const copyLocation = settings.locator('#setting-imageRelativeDirectoryBase')
-    await expect(copyLocation).toBeFocused()
-    await expect(copyLocation.getByRole('combobox', { name: 'Copy image relative to', exact: true })).toBeVisible()
-    await expect.poll(async() => (await preferences(app)).imageInsertAction).toBe('upload')
-    await chooseAction('Copy to folder')
-    await expect(folder).toBeVisible()
-    await expect(uploader).toHaveCount(0)
-    await chooseAction('Use absolute path')
-    await expect(folder).toBeVisible()
-    await expect(uploader).toHaveCount(0)
-    await settings.locator('.pref-sidebar input').fill('imageUploader')
-    await settings.locator('.pref-autocomplete li').first().click()
-    await expect(uploader).toBeFocused()
-    await expect.poll(async() => (await preferences(app)).imageInsertAction).toBe('path')
-    await chooseAction('Copy to folder')
-    await expect(uploader).toHaveCount(0)
-    await expect(folder).toBeVisible()
     await expectNoRendererErrors(app)
   } finally {
     await app.close()

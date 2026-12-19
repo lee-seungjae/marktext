@@ -404,6 +404,17 @@ export class ImageEditTool extends BaseFloat {
         const targetBlock = this._block;
         if (!targetBlock || this.muya.isReadOnly || !this.muya.isBlockInDocument(targetBlock))
             return;
+        // Save As can run during the copy. Never persist a local-path placeholder.
+        if (this.muya.options.githubFormatting) {
+            const info = this._imageInfo!;
+            const original = targetBlock.text;
+            this.hide();
+            const saved = await this.options.imageAction!({ src, title, alt });
+            if (saved && !this.muya.isReadOnly && this.muya.isBlockInDocument(targetBlock) && targetBlock.text === original)
+                targetBlock.replaceImage(info, { alt, src: saved, title });
+            return;
+        }
+
         // Create unique ID for loading state
         const loadingId = `loading-${getUniqueId()}`;
 

@@ -152,3 +152,20 @@ describe('cross-block paragraph wrapping', () => {
         expect(sel.focusBlock!.text).toBe('bravo');
     });
 });
+
+it('keeps the live caret when converting a paragraph before the next selection frame', () => {
+    const muya = boot('- 앞\n\n중간\n\n- 뒤\n');
+    const middle = (muya.editor.scrollPage!.firstChild!.next as Parent).firstContentInDescendant()!;
+    middle.setCursor(1, 1, true);
+    const native = window.getSelection()!;
+    native.collapse(native.anchorNode!, 0);
+    const { selection } = muya.editor;
+    expect(selection.anchor?.offset).toBe(1);
+    expect(selection.getTextSelection()?.anchor.offset).toBe(0);
+    muya.updateParagraph('ul-bullet');
+    muya.editor.transactions.flush();
+    const caret = selection.getTextSelection();
+    expect(caret?.anchor.block.text).toBe('중간');
+    expect(caret?.anchor.offset).toBe(0);
+    expect(caret?.isCollapsed).toBe(true);
+});

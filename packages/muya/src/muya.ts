@@ -1374,8 +1374,14 @@ export class Muya {
         const { selection } = this.editor;
         const anchorBlock = selection.anchorBlock;
         const focusBlock = selection.focusBlock;
-        const anchorOffset = selection.anchor?.offset ?? 0;
-        const focusOffset = selection.focus?.offset ?? anchorOffset;
+        // Home/End can move the native caret before the next selection frame.
+        // Only reuse live offsets when they belong to the same command targets.
+        const live = selection.getTextSelection();
+        const current = live && live.anchor.block === anchorBlock && live.focus.block === focusBlock
+            ? live
+            : selection;
+        const anchorOffset = current.anchor?.offset ?? 0;
+        const focusOffset = current.focus?.offset ?? anchorOffset;
         const anchorText = anchorBlock?.text;
         const focusText = focusBlock?.text;
         const sourceBody = this._headingBodyRange(anchorBlock);

@@ -32,6 +32,26 @@ function caret(muya: Muya, offset: number) {
 }
 
 describe('editing GitHub documents', () => {
+    it.each(['# title', 'title\n====='])('keeps Tab navigation inside %s without editing', (source) => {
+        const muya = boot(source);
+        muya.options.githubFormatting = true;
+        const block = caret(muya, source.startsWith('#') ? 2 : 0);
+        const before = muya.getMarkdown(true);
+        const selection = muya.editor.selection.getTextSelection()!.focus;
+        for (const shiftKey of [false, true]) {
+            const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+            block.domNode!.dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(true);
+            const focus = muya.editor.selection.getTextSelection()!.focus;
+            expect(focus.block).toBe(block);
+            expect(focus.offset).toBe(selection.offset);
+            expect(muya.getMarkdown(true)).toBe(before);
+        }
+        const shortcut = new KeyboardEvent('keydown', { key: 'Tab', ctrlKey: true, bubbles: true, cancelable: true });
+        block.domNode!.dispatchEvent(shortcut);
+        expect(shortcut.defaultPrevented).toBe(false);
+    });
+
     it.each([
         ['A\nB', 'A B'],
         ['한글 \n  문단', '한글 문단'],

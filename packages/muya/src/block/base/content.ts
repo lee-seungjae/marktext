@@ -463,7 +463,14 @@ class Content extends TreeNode {
         });
     }
 
-    tabHandler(_event: Event): void {
+    tabHandler(event: Event): void {
+        // A heading has no indentation action. Keep the browser from moving
+        // focus to its copy-link button or another control in the app.
+        if (this.muya.options.githubFormatting && isKeyboardEvent(event)
+            && !event.ctrlKey && !event.metaKey && !event.altKey
+            && (this.parent?.blockName === 'atx-heading' || this.parent?.blockName === 'setext-heading')) {
+            event.preventDefault();
+        }
     }
 
     keyupHandler(_event: Event): void {

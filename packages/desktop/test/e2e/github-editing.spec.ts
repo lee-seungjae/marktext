@@ -385,3 +385,27 @@ for (const key of ['Delete', 'Backspace']) {
     }
   })
 }
+
+for (const [kind, source, selector, expected] of [
+  ['ATX', '# title\n', '.mu-atxheading-content', '# titlexy\n'],
+  ['Setext', 'title\n=====\n', '.mu-setextheading-content', 'titlexy\n=====\n']
+]) {
+  test(kind + ' heading keeps the caret through Tab and Shift+Tab', async() => {
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const heading = page.locator(selector).first()
+      await heading.click()
+      await page.keyboard.press('End')
+      for (const [key, letter] of [['Tab', 'x'], ['Shift+Tab', 'y']]) {
+        await page.keyboard.press(key)
+        await expect(page.locator('.mu-editor')).toBeFocused()
+        await page.keyboard.press(letter)
+      }
+      await expect(heading).toContainText('titlexy')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+    } finally {
+      await app.close()
+    }
+  })
+}

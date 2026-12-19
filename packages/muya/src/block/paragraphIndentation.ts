@@ -74,6 +74,16 @@ export function convertIndentedParagraphs(contents: Content[], selection: IResol
         });
         end = offset;
     }
+    // The lexer skips blank lines. Like four typed spaces, an empty indent
+    // needs a code caret before the first native input changes the DOM.
+    if (!end && contents.length === 1 && selection.isCollapsed && /^[ \t]+$/.test(contents[0].text)) {
+        end = source.length;
+        spans.push({
+            start: 0,
+            end,
+            states: [{ name: 'code-block', meta: { type: 'indented', lang: '' }, text: removeIndent(contents[0].text, 4) }],
+        });
+    }
     if (!end)
         return;
     appendParagraphs(end, source.length);

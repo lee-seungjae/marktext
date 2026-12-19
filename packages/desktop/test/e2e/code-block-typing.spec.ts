@@ -74,3 +74,27 @@ test.describe('Code block typing — real-keyboard fenced conversion (item 95)',
     await expect.poll(() => getMarkdownContent(page, app)).toContain('```js')
   })
 })
+
+for (const [tabSize, key, afterTable] of [
+  [4, 'ControlOrMeta+]', false],
+  [2, 'ControlOrMeta+]', false],
+  [4, 'Tab', false],
+  [4, 'ControlOrMeta+]', true]
+] as const) {
+  test('empty code keeps the first letters after ' + key + ' size ' + tabSize + (afterTable ? ' after table' : ''), async() => {
+    const source = afterTable ? '| a | b |\n| --- | --- |\n| c | d |\n\ntail\n' : ''
+    const { app, page } = await launchWithMarkdown(source, { preferences: { tabSize } })
+    try {
+      await page.locator('.mu-paragraph-content').last().click()
+      if (afterTable) {
+        for (const action of ['Home', 'Enter', 'ArrowUp', 'Enter']) await page.keyboard.press(action)
+      }
+      for (let i = 0; i < 4 / tabSize; i++) await page.keyboard.press(key)
+      await page.keyboard.type('hi')
+      await expect(page.locator('.mu-codeblock-content')).toHaveText('hi')
+      expect(await getMarkdownContent(page, app)).toMatch(/^ {4}hi$/m)
+    } finally {
+      await app.close()
+    }
+  })
+}

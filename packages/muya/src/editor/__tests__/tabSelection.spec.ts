@@ -122,6 +122,36 @@ describe('selection indentation', () => {
         expect(muya.getState()[0].name).toBe('code-block');
     });
 
+    it.each([
+        [4, 'shortcut'],
+        [2, 'shortcut'],
+        [4, 'Tab'],
+        [2, 'Tab'],
+    ] as const)('places the caret in empty code before typing with %i-space %s', (size, key) => {
+        const muya = boot('', size);
+        const block = content(muya, '');
+        select(muya, block, 0);
+        const indent = key === 'Tab' ? tab : indentShortcut;
+        if (size === 2) {
+            indent(block);
+            expect(muya.getState()).toEqual([{ name: 'paragraph', text: '  ' }]);
+        }
+        indent(block);
+        expect(muya.getState()).toEqual([{
+            name: 'code-block',
+            meta: { type: 'indented', lang: '' },
+            text: '',
+        }]);
+        const caret = muya.editor.selection.getTextSelection()!;
+        expect(caret.isCollapsed).toBe(true);
+        expect(caret.focus.block.blockName).toBe('codeblock.content');
+        expect(caret.focus.offset).toBe(0);
+        muya.undo();
+        expect(muya.getState()).toEqual([{ name: 'paragraph', text: size === 2 ? '  ' : '' }]);
+        muya.redo();
+        expect(muya.getState()[0].name).toBe('code-block');
+    });
+
     it('waits for four columns with two-space input', () => {
         const muya = boot('one\ntwo\n');
         const block = content(muya, 'one\ntwo');

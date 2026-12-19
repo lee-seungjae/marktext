@@ -79,7 +79,7 @@ function cloneItem(item: Parent, replacements: Map<Content, Content>): Parent {
     return clone;
 }
 
-function liftItems(list: Parent, owner: Parent, clones: Parent[], firstIndex: number) {
+function liftItems(list: Parent, owner: Parent, clones: Parent[], firstIndex: number, replacements: Map<Content, Content>) {
     const outer = owner.parent!;
     if (owner.blockName === clones[0].blockName) {
         let reference = owner;
@@ -122,8 +122,10 @@ function liftItems(list: Parent, owner: Parent, clones: Parent[], firstIndex: nu
         const after = ScrollPage.loadBlock(outer.blockName).create(list.muya, {
             ...outerState,
             meta: listMetaAt(outerState, outer.offset(owner) + 1),
-            children: tail.map(item => item.getState()),
+            children: [],
         }) as Parent;
+        // The first unselected item can still be the exclusive selection endpoint.
+        after.append(...tail.map(item => cloneItem(item, replacements)));
         tail.forEach(item => item.remove());
         container.insertAfter(after, lifted);
     }
@@ -224,7 +226,7 @@ export function moveListItems(items: Parent[], direction: 'indent' | 'outdent'):
             trailing.push(next);
         last.append(...trailing.map(block => cloneItem(block, replacements)));
         trailing.forEach(block => block.remove());
-        liftItems(list, owner, clones, firstIndex);
+        liftItems(list, owner, clones, firstIndex, replacements);
     }
     items.forEach(item => item.remove());
     if (!list.length())

@@ -443,6 +443,36 @@ describe('selection indentation', () => {
         expect(muya.getMarkdown()).toBe('hello\n\n# title\n');
     });
 
+    it.each([false, true])('retains the excluded outer endpoint across mixed list outdents (backward: %j)', (backward) => {
+        for (const shortcut of [false, true]) {
+            const source = '- [ ] a\n  - bc\n- [x] d\n';
+            const muya = boot(source);
+            const bc = content(muya, 'bc');
+            const d = content(muya, 'd');
+            if (backward)
+                select(muya, d, 0, bc, 1);
+            else
+                select(muya, bc, 1, d, 0);
+            if (shortcut)
+                indentShortcut(bc, true);
+            else
+                tab(bc, true);
+            const expected = '- [ ] a\n- bc\n- [x] d\n';
+            expect(muya.getMarkdown()).toBe(expected);
+            const selection = muya.editor.selection.getTextSelection()!;
+            const excluded = backward ? selection.anchor : selection.focus;
+            const moved = backward ? selection.focus : selection.anchor;
+            expect(excluded.block).toBe(content(muya, 'd'));
+            expect(excluded.offset).toBe(0);
+            expect(moved.block).toBe(content(muya, 'bc'));
+            expect(moved.offset).toBe(1);
+            muya.undo();
+            expect(muya.getMarkdown()).toBe(source);
+            muya.redo();
+            expect(muya.getMarkdown()).toBe(expected);
+        }
+    });
+
     it.each([false, true])('outdents a selection ending at the start of an excluded tail item (backward: %j)', (backward) => {
         const markdown = '- a\n  - b\n  - c\n  - d\n';
         const muya = boot(markdown);

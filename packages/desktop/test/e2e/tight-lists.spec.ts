@@ -523,3 +523,22 @@ test('Backspace on an empty child returns typing to the parent label', async() =
     await app.close()
   }
 })
+
+for (const key of [mod + '+[', 'Shift+Tab']) {
+  test(key + ' outdents into a label-less numbered item without adding a sibling', async() => {
+    const { app, page, filePath } = await launchWithMarkdown('1. - alpha\n2. - bravo\n')
+    try {
+      const labels = page.locator('.mu-container .mu-paragraph-content')
+      await labels.last().click()
+      for (const press of ['Home', 'ArrowRight', key]) await page.keyboard.press(press)
+      await expect(page.locator('.mu-container ol > li')).toHaveCount(2)
+      await expect(page.locator('.mu-container ol > li > ul')).toHaveCount(1)
+      await page.keyboard.press('x')
+      await expect(labels).toHaveText(['alpha', 'bxravo'])
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('1. - alpha\n2. bxravo\n')
+    } finally {
+      await app.close()
+    }
+  })
+}

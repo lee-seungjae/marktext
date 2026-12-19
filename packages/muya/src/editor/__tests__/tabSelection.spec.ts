@@ -70,6 +70,35 @@ afterEach(() => {
     document.getSelection()?.removeAllRanges();
 });
 describe('selection indentation', () => {
+    it.each([
+        ['1. - alpha\n2. - bravo\n', 'bravo', '1. - alpha\n2. bravo\n'],
+        ['- - [ ] alpha\n', 'alpha', '- alpha\n'],
+        ['> - 1. alpha\n', 'alpha', '> - alpha\n'],
+        ['1. - alpha\n     - child\n   - next\n', 'alpha', '1. alpha\n   - child\n   - next\n'],
+    ])('both outdent shortcuts fill a label-less parent in %j', (source, label, expected) => {
+        for (const shortcut of [false, true]) {
+            const muya = boot(source);
+            muya.options.githubFormatting = true;
+            muya.options.githubParagraphBreaks = true;
+            muya.options.preferLooseListItem = false;
+            const block = content(muya, label);
+            select(muya, block, 2);
+            if (shortcut)
+                indentShortcut(block, true);
+            else
+                tab(block, true);
+            muya.flush();
+            expect(muya.getMarkdown(true)).toBe(expected);
+            const focus = muya.editor.selection.getTextSelection()!.focus;
+            expect(focus.block.text).toBe(label);
+            expect(focus.offset).toBe(2);
+            muya.undo();
+            expect(muya.getMarkdown(true)).toBe(source);
+            muya.redo();
+            expect(muya.getMarkdown(true)).toBe(expected);
+        }
+    });
+
     it.each([4, 'tab'] as const)('converts a backward multiline paragraph selection to indented code with %s input', (tabSize) => {
         const markdown = 'one\n**two**\n';
         const muya = boot(markdown, tabSize);

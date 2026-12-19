@@ -33,11 +33,6 @@ import { moveListItems, unwrapListItem } from '../../listOperations';
 import { convertIndentedParagraphs } from '../../paragraphIndentation';
 import { ScrollPage } from '../../scrollPage';
 
-enum UnindentType {
-    INDENT,
-    REPLACEMENT,
-}
-
 function isListItemBlock(block: Nullable<Parent>): block is Parent {
     return block?.blockName === 'list-item' || block?.blockName === 'task-list-item';
 }
@@ -432,11 +427,8 @@ class ParagraphContent extends Format {
         const list = listItem.parent! as BulletList | OrderList | TaskList;
         const githubLabel = muya.options.githubFormatting && parent!.isFirstChild();
 
-        if (githubLabel && !text && parent!.isOnlyChild()) {
-            const type = this._getUnindentType();
-            if (type != null)
-                return this._unindentListItem(type);
-        }
+        if (githubLabel && !text && parent!.isOnlyChild() && this._canUnindentListItem())
+            return this._unindentListItem();
         if (githubLabel && (text || !parent!.isOnlyChild()))
             return this._splitListLabel();
 
@@ -710,9 +702,8 @@ class ParagraphContent extends Format {
 
         if (this.muya.options.githubFormatting && this.text) {
             this.muya.editor.history.cutoff();
-            const type = this._getUnindentType();
-            if (type != null)
-                this._unindentListItem(type);
+            if (this._canUnindentListItem())
+                this._unindentListItem();
             else
                 unwrapListItem(listItem);
             return;
@@ -777,9 +768,9 @@ class ParagraphContent extends Format {
         }
     }
 
-    private _getUnindentType(): Nullable<UnindentType> {
+    private _canUnindentListItem() {
         if (!this.isCollapsed)
-            return null;
+            return false;
 
         const { parent } = this;
         const listItem = parent!.parent;
@@ -790,12 +781,7 @@ class ParagraphContent extends Format {
         // great-grandparent alone also matched `list item > quote > quote`,
         // and "outdenting" that moved the inner quote into the outer list
         // (#5342).
-        if (!isListItemBlock(listItem) || !isListBlock(list) || !isListItemBlock(listParent))
-            return null;
-
-        // Only the first inner item can fill an empty parent without
-        // jumping ahead of earlier siblings.
-        return list.prev || listItem.prev ? UnindentType.INDENT : UnindentType.REPLACEMENT;
+        return isListItemBlock(listItem) && isListBlock(list) && isListItemBlock(listParent);
     }
 
     private _canIndentListItem() {
@@ -820,51 +806,13 @@ class ParagraphContent extends Format {
         return list && /ol|ul/.test(list.tagName) && listItem.prev;
     }
 
-    private _placeCursorIn(block: Nullable<Parent>, startOffset: number, endOffset: number) {
-        block?.firstContentInDescendant()?.setCursor(startOffset, endOffset, true);
-    }
-
-    private _unindentListItem(type: UnindentType) {
-        const { parent } = this;
-        const listItem = parent?.parent;
-        const list = listItem?.parent;
-        const listParent = list?.parent;
+    private _unindentListItem() {
+        const listItem = this.parent?.parent;
         const cursor = this.getCursor();
-
-        if (
-            parent == null
-            || listItem == null
-            || list == null
-            || listParent == null
-            || cursor == null
-        ) {
+        if (!listItem || !cursor)
             return;
-        }
-
-        const { start, end } = cursor;
-
-        if (type === UnindentType.REPLACEMENT) {
-            // A label-less parent (e.g. "1. - item") adopts the full
-            // item, including its child lists and continuation paragraphs.
-            let paragraph: Nullable<Parent> = null;
-            listItem.forEach((child) => {
-                const copy = (child as Parent).clone() as Parent;
-                listParent.insertBefore(copy, list);
-                if (child === parent)
-                    paragraph = copy;
-            });
-
-            if (listItem.isOnlyChild())
-                list.remove();
-            else
-                listItem.remove();
-
-            this._placeCursorIn(paragraph, start.offset, end.offset);
-        }
-        else if (type === UnindentType.INDENT) {
-            const replacements = moveListItems([listItem], 'outdent');
-            replacements?.get(this)?.setCursor(start.offset, end.offset, true);
-        }
+        const replacements = moveListItems([listItem], 'outdent');
+        replacements?.get(this)?.setCursor(cursor.start.offset, cursor.end.offset, true);
     }
 
     private _indentListItem() {
@@ -909,12 +857,11 @@ class ParagraphContent extends Format {
             return;
 
         if (event.shiftKey) {
-            const unindentType = this._getUnindentType();
             const lineStart = start.offset === 0 ? 0 : this.text.lastIndexOf('\n', start.offset - 1) + 1;
             const isInLeadingWhitespace = /^[ \t]*$/.test(this.text.slice(lineStart, start.offset));
 
-            if (unindentType != null) {
-                this._unindentListItem(unindentType);
+            if (this._canUnindentListItem()) {
+                this._unindentListItem();
             }
             else if (!this.isCollapsed || isInLeadingWhitespace) {
                 this.insertTab(true);

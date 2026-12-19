@@ -181,6 +181,21 @@ export function moveListItems(items: Parent[], direction: 'indent' | 'outdent'):
         const owner = list.parent;
         if (!owner || !owner.parent || (owner.blockName !== 'list-item' && owner.blockName !== 'task-list-item'))
             return null;
+        // When the outer item starts directly with this list (e.g.
+        // "1. - alpha"), its first child fills the missing label. Moving
+        // later children here would reorder siblings.
+        if (items.length === 1 && !list.prev && !firstIndex) {
+            const item = items[0];
+            item.forEach((child) => {
+                if (child.isParent())
+                    owner.insertBefore(cloneItem(child, replacements), list);
+            });
+            if (item.isOnlyChild())
+                list.remove();
+            else
+                item.remove();
+            return replacements;
+        }
         const clones = items.map(item => cloneItem(item, replacements));
         const last = clones.at(-1)!;
         const tail: Parent[] = [];

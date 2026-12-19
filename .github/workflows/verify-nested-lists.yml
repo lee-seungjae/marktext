@@ -2,6 +2,7 @@ name: Verify nested list editing
 on:
   push:
     branches: [github-editing]
+    paths-ignore: [README.md]
 concurrency:
   group: verify-nested-lists
   cancel-in-progress: true
@@ -48,6 +49,8 @@ jobs:
               entry.external_attr = 0o100644 << 16
               archive.writestr(entry, subprocess.check_output(['git', 'show', 'HEAD:LICENSE']))
           zip_path.rename('MarkText-GitHub-win-x64.zip')
+      - name: Record Windows archive checksum
+        run: Get-FileHash MarkText-GitHub-win-x64.zip -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: portable

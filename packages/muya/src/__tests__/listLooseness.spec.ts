@@ -7,7 +7,7 @@ import * as json1 from 'ot-json1';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScrollPage } from '../block/scrollPage';
 import { Muya } from '../muya';
-import { SelectionDirection } from '../selection/types';
+import { SelectionDirection, SelectionType } from '../selection/types';
 import { asDoc } from '../state';
 import { MarkdownToState } from '../state/markdownToState';
 import ExportMarkdown from '../state/stateToMarkdown';
@@ -391,6 +391,89 @@ describe('list looseness across editing and history', () => {
 
 describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
+
+    it('joins a whole run in one transaction and preserves a backwards range across the join', () => {
+        const muya = open('- a\n\nseparator\n\n- d\n\nend\n');
+        const before = muya.getState();
+        const [middle] = new MarkdownToState().generate('- b\n- c\n');
+        const point = (index: number, offset: number) => ({ path: [index, 'children', 0, 'children', 0, 'text'], offset });
+        const selection = { kind: SelectionType.TEXT, anchor: point(2, 1), focus: point(0, 0) } as const;
+        muya.setSelection(selection);
+        muya.editor.updateContents(json1.replaceOp([1], asDoc(before[1]), asDoc(middle)), selection, ChangeSource.User);
+        const after = muya.getState();
+        expect(after).toHaveLength(2);
+        expect(muya.getMarkdown(true)).toBe('- a\n- b\n- c\n- d\n\nend\n');
+        expect(parentAt(muya, [0]).getState()).toEqual(after[0]);
+        expect(muya.getSelectionState()).toEqual({
+            ...selection,
+            anchor: { path: [0, 'children', 3, 'children', 0, 'text'], offset: 1 },
+        });
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+        expect(muya.getSelectionState()).toEqual(selection);
+        muya.redo();
+        expect(muya.getState()).toEqual(after);
+        expect(parentAt(muya, [0]).getState()).toEqual(after[0]);
+    });
+
+    it('merges nested siblings in an inserted subtree before joining its parent and shifting the trailing caret', () => {
+        const muya = open('- a\n\n끝\n');
+        const before = muya.getState();
+        const [list] = new MarkdownToState().generate('- b\n  - c\n') as TList[];
+        const [child] = new MarkdownToState().generate('- d\n');
+        list.children[0].children.push(child);
+        const end = { path: [2, 'text'], offset: 1 };
+        muya.editor.updateContents(json1.insertOp([1], asDoc(list)), { kind: SelectionType.TEXT, anchor: end, focus: end }, ChangeSource.User);
+        expect(muya.getMarkdown(true)).toBe('- a\n- b\n  - c\n  - d\n\n끝\n');
+        expect(muya.domNode.querySelectorAll('ul')).toHaveLength(2);
+        expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe('끝');
+        expect(parentAt(muya, [0]).getState()).toEqual(muya.getState()[0]);
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+        muya.redo();
+        expect(muya.domNode.querySelectorAll('ul')).toHaveLength(2);
+    });
+
+    it('keeps an image selection on the same item when a separator is removed', () => {
+        const raw = '![](assets/test.png)';
+        const muya = open(`- a\n\nseparator\n\n- ${raw}\n`);
+        const image = {
+            kind: SelectionType.IMAGE,
+            path: [1, 'children', 0, 'children', 0, 'text'],
+            range: { start: 0, end: raw.length },
+            raw,
+        } as const;
+        muya.editor.updateContents(json1.removeOp([1]), image, ChangeSource.User);
+        expect(muya.getSelectionState()).toEqual({ ...image, path: [0, 'children', 1, 'children', 0, 'text'] });
+    });
+
+    it('keeps the selected rectangle of a table following a merged list', () => {
+        const muya = open('- a\n\nseparator\n\n- b\n\n| A | B |\n| --- | --- |\n| C | D |\n');
+        const table = {
+            kind: SelectionType.TABLE,
+            tablePath: [2],
+            anchor: { row: 1, column: 1 },
+            focus: { row: 0, column: 0 },
+        } as const;
+        muya.editor.updateContents(json1.removeOp([1]), table, ChangeSource.User);
+        expect(muya.getSelectionState()).toEqual({ ...table, tablePath: [1] });
+    });
+
+    it('finds both boundaries after earlier removals in a single live edit', () => {
+        const muya = open('- a\n\nx\n\n- b\n\nend\n\n- c\n\ny\n\n- d\n');
+        const before = muya.getState();
+        const last = parentAt(muya, [6]).firstContentInDescendant()!;
+        muya.transact(() => {
+            parentAt(muya, [5]).remove();
+            parentAt(muya, [1]).remove();
+            last.setCursor(1, 1, true);
+        });
+        expect(muya.getState()).toHaveLength(3);
+        expect(muya.getMarkdown(true)).toBe('- a\n- b\n\nend\n\n- c\n- d\n');
+        expect(muya.editor.selection.getTextSelection()?.focus.block.text).toBe('d');
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+    });
 
     it.each(['1. 앞\n2. \n', '- 앞\n- \n'])('does not duplicate the space of a final empty item in %j', (source) => {
         const muya = open(source);

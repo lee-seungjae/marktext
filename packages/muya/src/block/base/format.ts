@@ -17,7 +17,7 @@ import type SetextHeading from '../commonMark/setextHeading';
 import type Parent from './parent';
 import type TreeNode from './treeNode';
 import Content from '../../block/base/content';
-import { joinInsertedList, moveItemTail } from '../../block/joinParagraphs';
+import { moveItemTail } from '../../block/joinParagraphs';
 import { ScrollPage } from '../../block/scrollPage';
 import {
     CLASS_NAMES,
@@ -988,7 +988,6 @@ class Format extends Content {
 
         const firstContent = list.firstContentInDescendant();
 
-        joinInsertedList(list);
         if (hasSelection)
             firstContent.setCursor(0, 0, true);
 
@@ -1132,10 +1131,8 @@ class Format extends Content {
             }
         }
 
-        const first = newTaskList.firstContentInDescendant();
-        joinInsertedList(newTaskList);
         if (hasSelection)
-            first.setCursor(0, 0, true);
+            newTaskList.firstContentInDescendant().setCursor(0, 0, true);
     }
 
     private _convertToAtxHeading(atxHeading: string) {

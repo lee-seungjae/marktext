@@ -80,17 +80,23 @@ function collectConnectedLists(owner: IListLocation, candidates: Map<TState, ILi
 }
 
 function pathAfterEdit(path: Path, component: JSONOpComponent, op: JSONOp): Path | null {
-    if (path.length < 2 || component.i !== undefined || component.d !== undefined
+    if (!path.length || component.i !== undefined || component.d !== undefined
         || (component.r === undefined && component.p === undefined)) {
         return path;
     }
-    // A split can insert siblings before the surviving list. A removal
-    // addresses the old tree, so follow its parent to the new position.
+    // Removals address the old tree. After multiple edits the gap may have
+    // shifted, so follow the surviving sibling immediately to its left.
+    const index = path.at(-1);
+    if (typeof index === 'number' && index > 0) {
+        const left = json1.transformPosition([...path.slice(0, -1), index - 1], op);
+        if (left)
+            return [...left.slice(0, -1), Number(left.at(-1)) + 1];
+    }
     const parent = json1.transformPosition(path.slice(0, -1), op);
     return parent && [...parent, path[path.length - 1]];
 }
 
-function collectCandidates(previous: readonly TState[], root: readonly TState[], op: JSONOp, edited?: Set<TState>): IListLocation[] {
+export function collectCandidates(previous: readonly TState[], root: readonly TState[], op: JSONOp, edited?: Set<TState>): IListLocation[] {
     const candidates = new Map<TState, IListLocation>();
     const add = (siblings: readonly TState[], index: number, parentPath: Path) => {
         const state = siblings[index];
@@ -114,7 +120,7 @@ function collectCandidates(previous: readonly TState[], root: readonly TState[],
     };
     const cursor = json1.readCursor(op);
     cursor.traverse(null, (component: JSONOpComponent) => {
-        const path = edited ? pathAfterEdit(cursor.getPath(), component, op) : cursor.getPath();
+        const path = pathAfterEdit(cursor.getPath(), component, op);
         if (!path)
             return;
         const layout = changesLayout(previous, root, path);

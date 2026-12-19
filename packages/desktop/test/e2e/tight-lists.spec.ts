@@ -317,3 +317,22 @@ for (const via of ['marker', 'menu']) {
     }
   })
 }
+
+test('duplicating a list joins the copy and keeps the caret at the start of its last item', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('1. 하나\n2. 둘\n')
+  try {
+    const lists = page.locator('.mu-container ol')
+    await page.locator('.mu-paragraph-content').first().click()
+    await clickMenuById(app, 'duplicateMenuItem')
+    await expect(lists).toHaveCount(1)
+    await expect(lists.locator('li')).toHaveText(['하나', '둘', '하나', '둘'])
+    await clickMenuById(app, 'undoMenuItem')
+    await expect(lists.locator('li')).toHaveText(['하나', '둘'])
+    await clickMenuById(app, 'redoMenuItem')
+    await page.keyboard.insertText('!')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('1. 하나\n2. 둘\n3. 하나\n4. !둘\n')
+  } finally {
+    await app.close()
+  }
+})

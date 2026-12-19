@@ -9,7 +9,6 @@ import { deepClone } from '../utils';
 import { toListDelimiter } from '../utils/listMarker';
 import logger from '../utils/logger';
 import { canConvertGithubAlert, convertGithubAlert } from './githubAlerts';
-import { joinInsertedList } from './joinParagraphs';
 import { ScrollPage } from './scrollPage';
 
 const debug = logger('quickInsert:');
@@ -260,7 +259,6 @@ function placeCaretInNewBlock(newBlock: Parent, label: string) {
     if (!cursorBlock)
         return;
 
-    joinInsertedList(newBlock);
     const offset = label === 'html-block' ? 6 : cursorBlock.text.length;
     cursorBlock.setCursor(offset, offset, true);
 }

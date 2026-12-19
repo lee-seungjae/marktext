@@ -9,6 +9,7 @@ import { asDoc } from '../../state';
 import { ChangeSource } from '../../types';
 import { deepClone } from '../../utils';
 import { listLoosenessOperations } from './listLooseness';
+import { mergeAdjacentLists } from './listMerge';
 
 export interface ITransactionOptions {
     source?: ChangeSource;
@@ -25,10 +26,6 @@ export interface ICompletedTransaction extends Required<Omit<ITransactionOptions
     blockOperation: JSONOp;
     recordSelection?: Nullable<TSelectionState>;
 }
-
-type TEditingRule = (before: readonly TState[], after: readonly TState[], operation: JSONOp, options: IMuyaOptions) => JSONOp;
-
-const EDITING_RULES: TEditingRule[] = [listLoosenessOperations];
 
 /**
  * Collect live Block mutations and complete editing rules before committing.
@@ -208,15 +205,27 @@ export class EditTransactions {
         const history = options.history ?? 'merge';
         let operation = deepClone(input);
         let corrections: JSONOp = null;
+        let selection = options.selection ?? null;
         // Rebuilding from Markdown (source mode or a reload) imports authored spacing.
-        if (operation !== null && !options.replay && !(view === 'rebuild' && this._options().githubFormatting)) {
+        const settings = this._options();
+        if (operation !== null && !options.replay && !(view === 'rebuild' && settings.githubFormatting)) {
             const before = this._state.rawState;
-            for (const rule of EDITING_RULES) {
-                const after = this._state.preview(operation);
-                const correction = rule(before, after, operation, this._options());
-                operation = json1.type.compose(operation, correction);
-                corrections = json1.type.compose(corrections, correction);
+            let after = this._state.preview(operation);
+            // A live edit has already moved the DOM caret. Only read it when
+            // a join actually changes paths. History keeps the pre-edit selection.
+            if (settings.githubFormatting) {
+                const currentSelection = () => (mutated ? this._getSelection() : selection) || null;
+                const merged = mergeAdjacentLists(before, after, operation, settings, currentSelection);
+                if (merged) {
+                    corrections = merged.operation;
+                    operation = json1.type.compose(operation, corrections);
+                    after = merged.state;
+                    selection = merged.selection;
+                }
             }
+            const spacing = listLoosenessOperations(before, after, operation, settings);
+            operation = json1.type.compose(operation, spacing);
+            corrections = json1.type.compose(corrections, spacing);
         }
         return {
             operation,
@@ -225,7 +234,7 @@ export class EditTransactions {
             history,
             replay: options.replay ?? false,
             source: options.source ?? ChangeSource.User,
-            selection: options.selection ?? null,
+            selection,
             recordSelection: options.recordSelection,
         };
     }

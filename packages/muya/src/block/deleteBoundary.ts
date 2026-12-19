@@ -2,7 +2,6 @@ import type Content from './base/content';
 import type Parent from './base/parent';
 import { atxHeadingBodyRange, atxHeadingPrefixLength } from '../state/headings';
 import { isHiddenByFold } from './folding';
-import { joinNextList } from './joinParagraphs';
 
 function firstEditable(block: Parent) {
     // The first child of a fenced block edits its language, not its body.
@@ -17,13 +16,6 @@ function bodyStart(content: Content) {
 
 function blank(block: Parent) {
     return block.blockName === 'paragraph' && block.firstContentInDescendant()?.text === '';
-}
-
-function removeSeparator(paragraph: Parent) {
-    const previous = paragraph.prev;
-    paragraph.remove();
-    if (previous)
-        joinNextList(previous);
 }
 
 function atEdge(content: Content, current: Parent, backward: boolean) {
@@ -55,7 +47,7 @@ function appendParagraph(left: Parent, right: Parent) {
     const addition = kind === 'paragraph' ? source.text : source.text.replaceAll('\n', '<br/>');
     target.muya.editor.history.cutoff();
     target.text = text.slice(0, offset) + addition + text.slice(offset);
-    removeSeparator(right);
+    right.remove();
     target.setCursor(offset, offset, true);
 }
 
@@ -86,7 +78,7 @@ export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
         if (target) {
             const position = empty === left ? bodyStart(target) : target.text.length;
             content.muya.editor.history.cutoff();
-            removeSeparator(empty);
+            empty.remove();
             target.setCursor(position, position, true);
         }
         return true;

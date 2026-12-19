@@ -129,8 +129,7 @@ function liftItems(list: Parent, owner: Parent, clones: Parent[], firstIndex: nu
     }
 }
 
-// Split around the unwrapped item. Keep its children in reading order and
-// join a trailing sublist to the remaining siblings when their markers agree.
+// Keep the children in reading order. The transaction joins compatible lists.
 export function unwrapListItem(item: Parent) {
     const list = item.parent!;
     const container = list.parent!;
@@ -144,13 +143,7 @@ export function unwrapListItem(item: Parent) {
     item.forEach((node) => {
         blocks.push((node as Parent).clone() as Parent);
     });
-    const last = blocks.at(-1)!;
-    const child = last.getState();
-    if (tail.length && isAnyListState(child) && child.name === state.name
-        && markdownListMarker(child) === markdownListMarker(state)) {
-        last.append(...tail.map(entry => ScrollPage.loadBlock(entry.name).create(item.muya, entry) as Parent));
-    }
-    else if (tail.length) {
+    if (tail.length) {
         blocks.push(ScrollPage.loadBlock(state.name).create(item.muya, {
             ...state,
             meta: listMetaAt(state, index + 1),

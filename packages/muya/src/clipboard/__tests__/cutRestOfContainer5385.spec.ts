@@ -158,3 +158,17 @@ describe('cross-block cut starting inside a list or quote (#5385)', () => {
         expectDocument(muya, '- a\n\n  jail\n');
     });
 });
+
+describe('cuts from non-paragraphs into nested containers', () => {
+    it('removes the selected quote prefix when starting in a heading', () => {
+        const muya = bootMuya('가나\n===\n\n> 다라\n>\n> > 마바\n> >\n> > 사아\n');
+        cut(muya, findContent(muya, 'setextheading.content', '가나'), 1, paragraph(muya, '마바'), 1);
+        expectDocument(muya, '가바\n===\n\n> > 사아\n');
+    });
+
+    it('removes the selected parent label when starting in code', () => {
+        const muya = bootMuya('```\n가나\n```\n\n- 다라\n  - 마바\n  - 사아\n- 자차\n');
+        cut(muya, findContent(muya, 'codeblock.content', '가나'), 1, paragraph(muya, '마바'), 1);
+        expectDocument(muya, '```\n가바\n```\n\n- 사아\n- 자차\n');
+    });
+});

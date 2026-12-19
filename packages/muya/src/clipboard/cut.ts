@@ -181,7 +181,7 @@ function pruneSelectedListParents(branch: Parent, survivor: Parent) {
 }
 
 // Remove the end branch's selected prefix while preserving its later siblings.
-function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode, joinParagraphs: boolean): void {
+function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode): void {
     // The inner nodes of a code, math, html, diagram or front matter block
     // share the block's json path, so walking up through them would remove
     // that json node once per level, taking the siblings after it too
@@ -192,7 +192,7 @@ function pruneAfterBranch(afterBranch: TreeNode, after: TreeNode, joinParagraphs
         const parent = onPath.parent;
         onPath.remove();
         if (parent.children.length > 0) {
-            if (joinParagraphs && afterBranch.isParent())
+            if (afterBranch.isParent())
                 pruneSelectedListParents(afterBranch, parent);
             return;
         }
@@ -299,7 +299,7 @@ function removeSpan(before: TreeNode, end: TreeNode, removeEnd: boolean, joinPar
         return;
     }
 
-    pruneAfterBranch(endBranch, end, joinParagraphs);
+    pruneAfterBranch(endBranch, end);
 }
 
 function selectedTableCells(

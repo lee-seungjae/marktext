@@ -254,3 +254,66 @@ for (const key of ['Delete', 'Backspace']) {
     }
   })
 }
+
+for (const key of ['Delete', 'Backspace']) {
+  test(key + ' joins numbered lists when the intervening text joins item three', async() => {
+    const lead = '1. 123\n2. 123\n3. 123123213'
+    const middle = '여기서 백스페이스를 누르거나 바로 위 항목에서 delete 누르면.'
+    const initial = lead + '\n\n' + middle + '\n\n1. 12312123\n'
+    const source = initial + '2. \n'
+    const joined = lead + middle + '\n4. 12312123\n5. \n'
+    const { app, page, filePath } = await launchWithMarkdown(key === 'Delete' ? source : initial)
+    try {
+      const lists = page.locator('.mu-container ol')
+      const paragraphs = page.locator('.mu-paragraph-content')
+      const save = async(expected: string) => {
+        await clickMenuById(app, 'fileSaveMenuItem')
+        await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected)
+      }
+      await expect(lists).toHaveCount(2)
+      if (key === 'Backspace') {
+        await paragraphs.last().click()
+        await page.keyboard.press('End')
+        await page.keyboard.press('Enter')
+      }
+      await expect(lists.last().locator('li')).toHaveCount(2)
+      await save(source)
+      await paragraphs.nth(key === 'Delete' ? 2 : 3).click()
+      await page.keyboard.press(key === 'Delete' ? 'End' : 'Home')
+      await page.keyboard.press(key)
+      await expect(lists).toHaveCount(1)
+      await expect(lists.locator('li')).toHaveCount(5)
+      await expect(lists).toHaveClass(/mu-tight-list/)
+      await save(joined)
+      await clickMenuById(app, 'undoMenuItem')
+      await expect(lists).toHaveCount(2)
+      await save(source)
+      await clickMenuById(app, 'redoMenuItem')
+      await expect(lists).toHaveCount(1)
+      await page.keyboard.insertText('!')
+      await save(joined.replace(middle, '!' + middle))
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+for (const via of ['marker', 'menu']) {
+  test('converting a paragraph via ' + via + ' joins both adjacent lists', async() => {
+    const { app, page } = await launchWithMarkdown('- 앞\n\n중간\n\n- 뒤\n')
+    try {
+      const lists = page.locator('.mu-container ul')
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await paragraphs.nth(1).click()
+      await page.keyboard.press('Home')
+      if (via === 'marker') await page.keyboard.type('- ')
+      else await clickMenuById(app, 'bulletListMenuItem')
+      await expect(lists).toHaveCount(1)
+      await expect(lists.locator('li')).toHaveText(['앞', '중간', '뒤'])
+      await page.keyboard.insertText('!')
+      await expect(paragraphs).toHaveText(['앞', '!중간', '뒤'])
+    } finally {
+      await app.close()
+    }
+  })
+}

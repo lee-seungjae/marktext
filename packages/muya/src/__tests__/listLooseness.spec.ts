@@ -393,6 +393,29 @@ describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
     it.each([
+        ['- alpha\n  - \n- charlie\n', '- alpha\n- charlie\n'],
+        ['- [x] alpha\n  - [ ] \n- [ ] charlie\n', '- [x] alpha\n- [ ] charlie\n'],
+        ['1. alpha\n   1. &nbsp;\n2. charlie\n', '1. alpha\n2. charlie\n'],
+        ['- alpha\n  - &nbsp;\n  - next\n- charlie\n', '- alpha\n  - next\n- charlie\n'],
+    ])('Backspace removes the empty child without leaving a paragraph in %j', (source, expected) => {
+        const muya = open(source);
+        const child = parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!;
+        child.setCursor(0, 0, true);
+        child.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+        muya.flush();
+        const after = open(expected).getState();
+        expect(muya.getState()).toEqual(after);
+        const focus = muya.editor.selection.getTextSelection()!.focus;
+        expect(focus.block.text).toBe('alpha');
+        expect(focus.offset).toBe(5);
+        expect(muya.getMarkdown(true)).toBe(expected);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getState()).toEqual(after);
+    });
+
+    it.each([
         ['- alpha\n  - \n', '- alpha\n- \n'],
         ['- alpha\n  - \n- charlie\n', '- alpha\n- \n- charlie\n'],
         ['- alpha\n  -', '- alpha\n- '],

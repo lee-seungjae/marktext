@@ -507,3 +507,19 @@ for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
     }
   })
 }
+
+test('Backspace on an empty child returns typing to the parent label', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- alpha\n  - \n- charlie\n')
+  try {
+    const labels = page.locator('.mu-container .mu-paragraph-content')
+    await labels.first().click()
+    for (const key of ['Home', 'ArrowDown', 'Backspace']) await page.keyboard.press(key)
+    await expect(labels).toHaveText(['alpha', 'charlie'])
+    await page.keyboard.press('x')
+    await expect(labels).toHaveText(['alphax', 'charlie'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('- alphax\n- charlie\n')
+  } finally {
+    await app.close()
+  }
+})

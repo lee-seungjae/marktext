@@ -718,6 +718,21 @@ class ParagraphContent extends Format {
             return;
         }
 
+        // An empty first child belongs to the preceding parent label.
+        // Unwrapping it would leave an invisible continuation paragraph.
+        if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()
+            && listItem.isFirstChild() && isListItemBlock(list.parent)
+            && list.prev?.isParent() && list.prev.blockName === 'paragraph') {
+            const label = list.prev.lastContentInDescendant()!;
+            this.muya.editor.history.cutoff();
+            if (listItem.isOnlyChild())
+                list.remove();
+            else
+                listItem.remove();
+            label.setCursor(label.text.length, label.text.length, true);
+            return;
+        }
+
         if (listItem.isOnlyChild()) {
             listItem.forEach((node, i: number) => {
                 const paragraph = (node as Parent).clone() as Parent;

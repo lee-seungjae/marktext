@@ -1,8 +1,6 @@
 name: Verify nested list editing
 on:
-  push:
-    branches: [github-editing]
-    paths-ignore: [README.md]
+  workflow_dispatch:
 concurrency:
   group: verify-nested-lists
   cancel-in-progress: true

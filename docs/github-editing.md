@@ -84,6 +84,12 @@ pnpm run build:win:x64
 
 이번 휴대용 ZIP은 Linux에서 교차 패키징했다. 로캘과 main, preload, renderer를 `pnpm run build:unpack`으로 빌드했다. 앞서 Windows에서 빌드한 [이 포크의 v0.24.0-github.1 ZIP](https://github.com/lee-seungjae/marktext/releases/tag/v0.24.0-github.1)의 SHA-256을 검증한 뒤 같은 버전의 Electron 45 x64 런타임, 리소스, 라이선스와 Windows용 네이티브 모듈을 재사용했다. 새 앱 코드와 Muya 소스를 ASAR로 패키징하고 실행 파일의 ASAR 무결성 값을 갱신했다. 기존 공식 업데이트를 적용하면 이 포크의 변경이 사라질 수 있다.
 
+## 포크 릴리스 버전과 업데이트 확인
+
+배포 파일을 빌드하기 전에 `packages/desktop/package.json`의 `githubRevision`을 배포할 태그의 마지막 숫자와 맞춘다. 예를 들어 `version`이 `0.24.0`이고 `githubRevision`이 `7`이면 **정보** 창과 `--version`에 `v0.24.0-github.7`이 표시된다. 패키징에 쓰는 원본 버전과 파일명은 그대로 유지한다. 릴리스를 게시하기 전에 실제 앱에 표시되는 태그를 확인한다.
+
+패키징한 앱은 첫 창에 포커스가 오면 `lee-seungjae/marktext`의 공개 릴리스를 조회한다. 시험판을 포함하며, 현재 플랫폼용 파일이 올라온 태그만 대상으로 원본 버전과 포크 번호를 숫자로 비교한다. 개발 모드에서는 시작 시 조회하지 않는다.
+
 ## 변경 범위와 한계
 
 - Muya의 `state/paragraphBreaks.ts`는 인라인 토큰으로 문단의 단순 개행을 공백 하나로, 명시적 개행을 LF 하나로 변환한다. `inline/parser/lexer.ts`는 편집 중인 일반 문단에서만 이 LF를 명시적 개행으로 해석한다. `state/stateToMarkdown.ts`와 `clipboard/copyData.ts`는 저장, 내보내기, 선택 영역 복사 시 공백 두 칸을 붙인다. 인라인 코드와 여러 줄 링크 참조 정의는 변환에서 제외한다. 렌더러, CSS와 Undo 기록은 기존 구현을 사용한다.

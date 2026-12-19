@@ -921,6 +921,16 @@
     "cancel": "Abbrechen",
     "ok": "OK"
   },
+  "forkUpdate": {
+    "available": "MarkText for GitHub {tag} ist verfügbar.",
+    "detail": "Installiert ist {current}. Fügen Sie die kopierte Anfrage in einen lokalen KI-Assistenten ein oder laden Sie {asset} direkt herunter.",
+    "copy": "KI-Anfrage kopieren",
+    "download": "Direkt herunterladen",
+    "later": "Später",
+    "prompt": "Aktualisiere MarkText for GitHub auf diesem Computer gemäß der folgenden Anleitung auf {tag}. Prüfe SHA-256 und erhalte meine Einstellungen und Dokumente. Halte bei einer Sicherheitswarnung an und informiere mich.\n{instructions}",
+    "current": "Die Version ist aktuell.",
+    "error": "Die Suche nach Updates ist fehlgeschlagen. Versuchen Sie es später erneut."
+  },
   "dialog": {
     "moveToTrash": "Möchtest du \"{name}\" wirklich in den Papierkorb verschieben?",
     "cancel": "Abbrechen",

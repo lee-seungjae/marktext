@@ -921,6 +921,16 @@
     "cancel": "キャンセル",
     "ok": "OK"
   },
+  "forkUpdate": {
+    "available": "MarkText for GitHub {tag} が利用できます。",
+    "detail": "現在のバージョンは {current} です。コピーした依頼文をこのパソコンの AI に貼り付けるか、{asset} を直接ダウンロードしてください。",
+    "copy": "AI 用の更新依頼文をコピー",
+    "download": "直接ダウンロード",
+    "later": "後で",
+    "prompt": "以下の手順に従って、このパソコンの MarkText for GitHub を {tag} に更新してください。SHA-256 を確認し、設定と文書を保持してください。セキュリティ警告が出たら停止して知らせてください。\n{instructions}",
+    "current": "最新バージョンです。",
+    "error": "更新を確認できません。後でもう一度お試しください。"
+  },
   "dialog": {
     "moveToTrash": "「{name}」をごみ箱に移動しますか？",
     "cancel": "キャンセル",

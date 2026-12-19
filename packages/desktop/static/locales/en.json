@@ -921,6 +921,16 @@
     "cancel": "Cancel",
     "ok": "OK"
   },
+  "forkUpdate": {
+    "available": "MarkText for GitHub {tag} is available.",
+    "detail": "You have {current}. Paste the copied prompt into an AI assistant on this computer or download {asset} directly.",
+    "copy": "Copy AI update prompt",
+    "download": "Download directly",
+    "later": "Later",
+    "prompt": "Follow the instructions below to update MarkText for GitHub on this computer to {tag}. Verify SHA-256 and preserve my settings and documents. Stop and tell me if a security warning appears.\n{instructions}",
+    "current": "You’re up to date.",
+    "error": "Could not check for updates. Try again later."
+  },
   "dialog": {
     "moveToTrash": "Are you sure you want to move \"{name}\" to trash?",
     "cancel": "Cancel",

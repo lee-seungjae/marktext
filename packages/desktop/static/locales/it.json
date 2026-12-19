@@ -921,6 +921,16 @@
     "cancel": "Annulla",
     "ok": "OK"
   },
+  "forkUpdate": {
+    "available": "È disponibile MarkText for GitHub {tag}.",
+    "detail": "Versione attuale {current}. Incolla la richiesta in un assistente IA su questo computer o scarica direttamente {asset}.",
+    "copy": "Copia richiesta per IA",
+    "download": "Scarica direttamente",
+    "later": "Più tardi",
+    "prompt": "Segui queste istruzioni per aggiornare MarkText for GitHub a {tag} su questo computer. Verifica SHA-256 e conserva le impostazioni e i documenti. Se appare un avviso di sicurezza, fermati e avvisami.\n{instructions}",
+    "current": "La versione è aggiornata.",
+    "error": "Impossibile verificare gli aggiornamenti. Riprova più tardi."
+  },
   "dialog": {
     "moveToTrash": "Si vuole veramente spostare \"{name}\" nel cestino?",
     "cancel": "Annulla",

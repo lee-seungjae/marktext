@@ -23,6 +23,7 @@ import { resolveExistingPath } from '../windows/projectRoots'
 import EditorWindow, { type FileOpenOptions } from '../windows/editor'
 import SettingWindow from '../windows/setting'
 import { setLanguage } from '../i18n'
+import { registerStartupUpdateCheck } from '../updates'
 import { matchSupportedLanguage } from 'common/i18n'
 import { getNativeThemeSource, isDarkApplicationTheme } from './nativeTheme'
 import type Accessor from './accessor'
@@ -186,6 +187,7 @@ class App {
     const { preferences } = this._accessor
 
     this._initializeLanguage()
+    registerStartupUpdateCheck()
     const { theme } = preferences.getAll()
     const followSystemTheme = preferences.getItem<boolean>('followSystemTheme')
     const lightModeTheme = preferences.getItem<string>('lightModeTheme')

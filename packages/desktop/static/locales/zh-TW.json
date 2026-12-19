@@ -921,6 +921,16 @@
     "cancel": "取消",
     "ok": "確定"
   },
+  "forkUpdate": {
+    "available": "MarkText for GitHub {tag} 已發布。",
+    "detail": "目前版本為 {current}。請將複製的提示詞貼給本機的 AI 助理，或直接下載 {asset}。",
+    "copy": "複製 AI 更新提示詞",
+    "download": "直接下載",
+    "later": "稍後",
+    "prompt": "請依照以下說明將本機的 MarkText for GitHub 更新至 {tag}，驗證 SHA-256 並保留我的設定與文件。若出現安全性警告，請停止並通知我。\n{instructions}",
+    "current": "已是最新版本。",
+    "error": "無法檢查更新，請稍後再試。"
+  },
   "dialog": {
     "moveToTrash": "確定要將「{name}」移到垃圾桶嗎？",
     "cancel": "取消",

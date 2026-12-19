@@ -921,6 +921,16 @@
     "cancel": "İptal",
     "ok": "Tamam"
   },
+  "forkUpdate": {
+    "available": "MarkText for GitHub {tag} hazır.",
+    "detail": "Geçerli sürüm {current}. Kopyalanan isteği bu bilgisayardaki yapay zekâ asistanına yapıştırın veya {asset} dosyasını doğrudan indirin.",
+    "copy": "Yapay zekâ isteğini kopyala",
+    "download": "Doğrudan indir",
+    "later": "Daha sonra",
+    "prompt": "Aşağıdaki talimatları izleyerek bu bilgisayardaki MarkText for GitHub uygulamasını {tag} sürümüne güncelle. SHA-256 değerini doğrula, ayarlarımı ve belgelerimi koru. Güvenlik uyarısı çıkarsa dur ve bana haber ver.\n{instructions}",
+    "current": "Son sürümü kullanıyorsunuz.",
+    "error": "Güncellemeler denetlenemedi. Daha sonra tekrar deneyin."
+  },
   "dialog": {
     "moveToTrash": "\"{name}\" öğesini çöp kutusuna taşımak istediğinizden emin misiniz?",
     "cancel": "İptal",

@@ -921,6 +921,16 @@
     "cancel": "Annuleren",
     "ok": "OK"
   },
+  "forkUpdate": {
+    "available": "MarkText for GitHub {tag} is beschikbaar.",
+    "detail": "Je gebruikt {current}. Plak de gekopieerde opdracht in een AI-assistent op deze computer of download {asset} rechtstreeks.",
+    "copy": "AI-opdracht kopiëren",
+    "download": "Direct downloaden",
+    "later": "Later",
+    "prompt": "Volg de aanwijzingen hieronder om MarkText for GitHub op deze computer bij te werken naar {tag}. Controleer SHA-256 en behoud mijn instellingen en documenten. Stop bij een beveiligingswaarschuwing en laat het me weten.\n{instructions}",
+    "current": "Je hebt de nieuwste versie.",
+    "error": "Kan niet op updates controleren. Probeer het later opnieuw."
+  },
   "dialog": {
     "moveToTrash": "Weet je zeker dat je \"{name}\" naar de prullenbak wilt verplaatsen?",
     "cancel": "Annuleren",

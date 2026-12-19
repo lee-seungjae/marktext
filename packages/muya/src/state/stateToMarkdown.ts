@@ -249,7 +249,13 @@ export default class ExportMarkdown {
             case 'github-alert': {
                 const prefix = `${indent}> `;
                 const body = this._convertStatesToMarkdown(state.children, prefix);
-                result.push(`${prefix}${githubAlertMarker(state.meta)}\n${state.meta.blankLineAfterMarker && body.trim() ? `${prefix}\n` : ''}${body}`);
+                // The alert marker is itself a paragraph. A bare dash directly
+                // below it would turn it into a Setext heading on reload.
+                const first = state.children[0];
+                const separate = state.meta.blankLineAfterMarker
+                    || (first?.name === 'code-block' && first.meta.type !== 'fenced')
+                    || (first && isAnyListState(first) && this._listNeedsParagraphSeparator(first));
+                result.push(`${prefix}${githubAlertMarker(state.meta)}\n${separate && body.trim() ? `${prefix}\n` : ''}${body}`);
                 break;
             }
 

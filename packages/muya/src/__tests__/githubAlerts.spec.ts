@@ -30,6 +30,37 @@ afterEach(() => {
 });
 
 describe('gitHub Alert editing', () => {
+    it.each(['-', '*', '1.'])('keeps the alert and its first empty %s item on reload', (marker) => {
+        const source = `> [!TIP]\n> ${marker} label\n`;
+        const muya = boot(source);
+        first(muya).setCursor(0, 0, true);
+        enter(first(muya));
+        muya.flush();
+        const alert = muya.getState()[0];
+        expect(alert).toMatchObject({ name: 'github-alert', children: [{ children: [{}, {}] }] });
+        const saved = muya.getMarkdown(true);
+        expect(boot(saved).getState()[0]).toMatchObject({
+            name: 'github-alert',
+            meta: { type: 'TIP' },
+            children: [{ children: [
+                { children: [{ text: '' }] },
+                { children: [{ text: 'label' }] },
+            ] }],
+        });
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it('keeps indented code separate from the alert marker after Tab', () => {
+        const muya = boot('> [!NOTE]\n> label\n');
+        first(muya).setCursor(0, 0, true);
+        first(muya).tabHandler(new KeyboardEvent('keydown', { key: 'Tab' }));
+        muya.flush();
+        const expected = { name: 'github-alert', children: [{ name: 'code-block', text: 'label' }] };
+        expect(muya.getState()[0]).toMatchObject(expected);
+        expect(boot(muya.getMarkdown(true)).getState()[0]).toMatchObject(expected);
+    });
+
     it.each(['application menu', 'front menu', 'quick insert', 'Enter'])('keeps unrelated blocks mounted through %s, undo and redo', (entry) => {
         const initial = entry === 'Enter' ? '> [!NOTE]' : entry === 'quick insert' ? '/note' : 'Body';
         const muya = boot(`${initial}\n\nUntouched **bold** paragraph.`);

@@ -7,6 +7,7 @@ import footnoteExtension from './extensions/footnote';
 import githubAlertsExtension, { normalizeGithubAlertTokens } from './extensions/githubAlerts';
 import mathExtension, { doubleBackslashMathExtension, gfmMathExtension, singleBackslashMathExtension } from './extensions/math';
 import multilineBlockquoteExtension from './extensions/multilineBlockquote';
+import quotedListContinuation from './extensions/quotedListContinuation';
 import referenceDefinitionTabs from './extensions/referenceDefinitionTabs';
 import fm from './frontMatter';
 import { DEFAULT_OPTIONS } from './options';
@@ -22,7 +23,7 @@ export function lexBlock(
     let tokens: (Token | IFrontmatterToken)[] = [];
 
     // Per-call Marked instances prevent enabled extensions leaking into later calls.
-    const m = new Marked(referenceDefinitionTabs());
+    const m = new Marked(referenceDefinitionTabs(), quotedListContinuation());
 
     if (texMathDollars) {
         m.use(

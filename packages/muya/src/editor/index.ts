@@ -354,30 +354,46 @@ export class Editor {
             this.focus();
     }
 
+    private _textAtBoundary(node: Node | null, offset: number) {
+        if (!isHTMLElement(node))
+            return;
+        const block = getBlock(node);
+        if (!block?.isParent() || block.muya !== this._muya)
+            return;
+        if (block.blockName === 'task-list-item' && offset <= 1) {
+            const label = block.firstContentInDescendant();
+            if (label?.parent?.parent === block)
+                return label.domNode;
+        }
+        if (block.blockName === 'table') {
+            // Native insertion after the table wrapper can detach the following block.
+            const first = offset === node.childNodes.length
+                ? block.lastContentInDescendant()?.nextContentInContext()
+                : block.firstContentInDescendant();
+            return first?.domNode;
+        }
+    }
+
     // Shift+Left can land on the checkbox or table wrapper, where native
     // insertion bypasses the text model. Home may collapse the range there.
     private _normalizeTextStart() {
         const range = this._muya.domNode.ownerDocument.getSelection();
-        if (!range || !isHTMLElement(range.focusNode) || this.selection.table.hasSelection)
+        if (!range || this.selection.table.hasSelection)
             return;
-        const block = getBlock(range.focusNode);
-        if (!block?.isParent() || block.muya !== this._muya)
+        // A forward selection can start on the checkbox and end on the
+        // trailing line marker without selecting any editable text.
+        if (!range.isCollapsed && this._textAtBoundary(range.anchorNode, range.anchorOffset)?.contains(range.focusNode)
+            && !range.toString()) {
+            range.collapseToEnd();
             return;
-        const task = block.blockName === 'task-list-item' && range.focusOffset <= 1;
-        const table = block.blockName === 'table';
-        if (!task && !table)
-            return;
-        // A range ending after the table wrapper belongs to the next block.
-        // Native insertion into the wrapper can detach that entire block.
-        const first = table && range.focusOffset === range.focusNode.childNodes.length
-            ? block.lastContentInDescendant()?.nextContentInContext()
-            : block.firstContentInDescendant();
-        if (!first?.domNode || (task && first.parent?.parent !== block))
+        }
+        const first = this._textAtBoundary(range.focusNode, range.focusOffset);
+        if (!first)
             return;
         if (range.isCollapsed)
-            range.collapse(first.domNode, 0);
-        else if (first.domNode.contains(range.anchorNode))
-            range.extend(first.domNode, 0);
+            range.collapse(first, 0);
+        else if (first.contains(range.anchorNode))
+            range.extend(first, 0);
     }
 
     private _handleTableKey(event: KeyboardEvent, inCell = false): boolean {

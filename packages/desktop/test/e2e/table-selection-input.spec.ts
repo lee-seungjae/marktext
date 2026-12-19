@@ -169,3 +169,17 @@ for (const [suffix, selector] of [
     }
   })
 }
+
+test('typing after a forward selection from a task checkbox preserves the line break', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- [ ] \n')
+  try {
+    const label = page.locator('.mu-paragraph-content').first()
+    await label.click()
+    for (const key of ['Shift+Enter', 'ArrowLeft', 'Shift+ArrowDown', 'x']) await page.keyboard.press(key)
+    await expect(label).toContainText('x')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('- [ ] &nbsp;  \n  x\n')
+  } finally {
+    await app.close()
+  }
+})

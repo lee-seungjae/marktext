@@ -582,6 +582,30 @@ describe('compact lists in GitHub documents', () => {
         expect((muya.getState()[0] as TList).children[0].children).toHaveLength(3);
     });
 
+    it.each(['- child', '> quote', '- [ ] task'])('preserves the indentation below a bare dash before %s', (nested) => {
+        const source = `- alpha\n  - \n    ${nested}\n  - next\n`;
+        const muya = open(source);
+        expect(muya.getMarkdown(true)).toBe(source);
+        expect(muya.getState()).toEqual(open(source.replace('- \n', '- &nbsp;\n')).getState());
+        const parent = parentAt(muya, [0]).firstContentInDescendant()!;
+        parent.text += 'x';
+        muya.flush();
+        expect(open(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+    });
+
+    it('keeps a bare dash in the same loose child list across a blank line', () => {
+        const source = '- alpha\n  - \n\n  - bravo\n';
+        const muya = open(source);
+        const children = (muya.getState()[0] as TList).children[0].children;
+        expect(children).toHaveLength(2);
+        expect(children[1]).toMatchObject({ name: 'bullet-list', meta: { loose: true } });
+        expect(muya.getMarkdown(true)).toBe(source);
+        parentAt(muya, [0]).firstContentInDescendant()!.text += 'x';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe('- alphax\n  - &nbsp;\n  - bravo\n');
+        expect(open(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+    });
+
     it('keeps Setext headings outside the single-dash list exception', () => {
         expect(open('alpha\n-\n').getState()[0].name).toBe('setext-heading');
         for (const muya of [open('- alpha\n  ---\n'), open('- alpha\n  =\n'), boot('- alpha\n  - \n')])

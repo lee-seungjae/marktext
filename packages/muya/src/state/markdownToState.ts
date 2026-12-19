@@ -228,7 +228,23 @@ export class MarkdownToState {
                 parentList[0].push(state);
                 parentList.unshift(state.children);
                 tokens.unshift({ type: 'block-end', tokenType: 'list-item' });
-                tokens.unshift(...(token.tokens as TBlockToken[]));
+                const first = token.tokens[0];
+                // A lone dash under a label parses as Setext. Re-lex only the
+                // child portion with a label so indentation and blank lines
+                // still decide which items are siblings or descendants.
+                if (this._options.githubFormatting && this._options.githubParagraphBreaks
+                    && first?.type === 'heading' && first.depth === 2 && /^[^\n]+\n-[ \t]*\n*$/.test(first.raw)) {
+                    itemState.children.push({ name: 'paragraph', text: first.text });
+                    const body = token.text.slice(token.text.indexOf('\n') + 1);
+                    const nested = lexBlock(body.replace(/^-[ \t]*/, `- ${BLANK_PARAGRAPH}`), this._options);
+                    const label = nested[0]?.type === 'list' ? nested[0].items[0].tokens[0] : undefined;
+                    if ((label?.type === 'text' || label?.type === 'paragraph') && label.text === BLANK_PARAGRAPH)
+                        label.text = '';
+                    tokens.unshift(...nested);
+                }
+                else {
+                    tokens.unshift(...(token.tokens as TBlockToken[]));
+                }
                 break;
             }
 
@@ -345,38 +361,6 @@ export class MarkdownToState {
             }
 
             case 'heading': {
-                // A lone dash under a list label is a Setext underline in
-                // GFM. In the editor, treat it like a newly indented blank
-                // bullet. Marked trims the marker's trailing space at EOF.
-                const item = parentList[1]?.at(-1);
-                if (this._options.githubFormatting && this._options.githubParagraphBreaks
-                    && (item?.name === 'list-item' || item?.name === 'task-list-item')
-                    && !parentList[0].length && token.headingStyle === 'setext'
-                    && /^[^\n]+\n-[ \t]*\n*$/.test(token.raw)) {
-                    parentList[0].push({ name: 'paragraph', text: token.text });
-                    const next = tokens[0];
-                    if (next?.type === 'list' && next.listType === 'bullet' && next.items[0].bulletMarkerOrDelimiter === '-') {
-                        // The underline consumed the first marker of this list.
-                        next.items.unshift({
-                            type: 'list_item',
-                            listItemType: 'bullet',
-                            bulletMarkerOrDelimiter: '-',
-                            raw: '-',
-                            text: '',
-                            tokens: [],
-                            task: false,
-                            loose: next.loose,
-                        });
-                    }
-                    else {
-                        parentList[0].push({
-                            name: 'bullet-list',
-                            meta: { marker: '-', loose: false },
-                            children: [{ name: 'list-item', children: [{ name: 'paragraph', text: '' }] }],
-                        });
-                    }
-                    break;
-                }
                 parentList[0].push(this._buildHeadingState(token));
                 break;
             }

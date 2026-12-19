@@ -563,6 +563,25 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(expected);
     });
 
+    it.each(['- alpha', '- [x] alpha', '1. alpha'])('loads consecutive child bullets as one list under %s', (label) => {
+        const indent = label.startsWith('1.') ? '   ' : '  ';
+        const source = `${label}\n${indent}- \n${indent}- bravo\n${indent}- charlie\n`;
+        const muya = open(source);
+        expect(muya.getMarkdown(true)).toBe(source);
+        expect(muya.getState()).toEqual(open(source.replace('- \n', '- &nbsp;\n')).getState());
+        const parent = parentAt(muya, [0]).firstContentInDescendant()!;
+        parent.text += 'x';
+        muya.flush();
+        expect(open(muya.getMarkdown(true)).getState()).toEqual(muya.getState());
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+    });
+
+    it.each(['* bravo', '1. bravo', '- [ ] bravo'])('keeps the different list after a bare dash separate for %s', (next) => {
+        const muya = open(`- alpha\n  - \n  ${next}\n`);
+        expect((muya.getState()[0] as TList).children[0].children).toHaveLength(3);
+    });
+
     it('keeps Setext headings outside the single-dash list exception', () => {
         expect(open('alpha\n-\n').getState()[0].name).toBe('setext-heading');
         for (const muya of [open('- alpha\n  ---\n'), open('- alpha\n  =\n'), boot('- alpha\n  - \n')])

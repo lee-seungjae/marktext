@@ -353,14 +353,28 @@ export class MarkdownToState {
                     && (item?.name === 'list-item' || item?.name === 'task-list-item')
                     && !parentList[0].length && token.headingStyle === 'setext'
                     && /^[^\n]+\n-[ \t]*\n*$/.test(token.raw)) {
-                    parentList[0].push(
-                        { name: 'paragraph', text: token.text },
-                        {
+                    parentList[0].push({ name: 'paragraph', text: token.text });
+                    const next = tokens[0];
+                    if (next?.type === 'list' && next.listType === 'bullet' && next.items[0].bulletMarkerOrDelimiter === '-') {
+                        // The underline consumed the first marker of this list.
+                        next.items.unshift({
+                            type: 'list_item',
+                            listItemType: 'bullet',
+                            bulletMarkerOrDelimiter: '-',
+                            raw: '-',
+                            text: '',
+                            tokens: [],
+                            task: false,
+                            loose: next.loose,
+                        });
+                    }
+                    else {
+                        parentList[0].push({
                             name: 'bullet-list',
                             meta: { marker: '-', loose: false },
                             children: [{ name: 'list-item', children: [{ name: 'paragraph', text: '' }] }],
-                        },
-                    );
+                        });
+                    }
                     break;
                 }
                 parentList[0].push(this._buildHeadingState(token));

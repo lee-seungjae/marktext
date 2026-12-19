@@ -392,6 +392,29 @@ describe('list looseness across editing and history', () => {
 describe('compact lists in GitHub documents', () => {
     const open = (source: string) => boot(source, false, false, true);
 
+    it.each(['- ', '1. '])('avoids indented code when splitting %s before four spaces', (marker) => {
+        const source = `${marker}앞    뒤\n`;
+        const muya = open(source);
+        const block = parentAt(muya, [0]).firstContentInDescendant()!;
+        block.setCursor(1, 1, true);
+        block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        muya.flush();
+        const expected = `${marker}앞\n${marker === '- ' ? '- ' : '2. '}뒤\n`;
+        expect(muya.getMarkdown(true)).toBe(expected);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(expected);
+    });
+
+    it('does not widen a list marker when an edited label starts with spaces', () => {
+        const muya = open('- 원래\n  - 자식\n');
+        muya.transact(() => {
+            parentAt(muya, [0]).firstContentInDescendant()!.text = '  새글';
+        });
+        expect(muya.getMarkdown(true)).toBe('- 새글\n  - 자식\n');
+    });
+
     it('restores authored spacing on undo even when metadata keys move', () => {
         const raw = '- 앞\n  - 자식\n\n- 뒤\n  - 다음\n\n끝\n';
         const muya = open(raw);

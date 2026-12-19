@@ -709,6 +709,11 @@ export default class ExportMarkdown {
         const firstContent = content.startsWith(newIndent)
             ? content.slice(newIndent.length)
             : removeIndent(content.slice(container.length), contentColumn, indentationWidth(container));
+        // Enter can split a paragraph inside a run of spaces. After a
+        // list marker those spaces widen the continuation column, detaching
+        // children, or start indented code. Leave real code blocks alone.
+        if (this._options.githubParagraphBreaks && name === 'list-item' && children[0].name === 'paragraph')
+            return `${indent}${itemMarker}${firstContent.replace(/^[ \t]+(?=\S)/, '')}`;
         return `${indent}${itemMarker}${firstContent}`;
     }
 

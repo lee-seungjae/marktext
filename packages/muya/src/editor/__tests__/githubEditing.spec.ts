@@ -569,6 +569,26 @@ describe('gitHub document boundaries', () => {
         }
     });
 
+    it.each(['Delete', 'Backspace'])('applies pending indentation between quoted paragraphs via %s', (key) => {
+        const muya = boot('- 항목\n  > 앞\n  >\n  > 뒤\n- 다음');
+        const first = muya.editor.scrollPage!.firstContentInDescendant()!.nextContentInContext()!;
+        first.text = '    ';
+        const target = key === 'Delete' ? first : first.nextContentInContext()!;
+        const offset = key === 'Delete' ? first.text.length : 0;
+        target.setCursor(offset, offset, true);
+        muya.flush();
+        const before = muya.getState();
+        target.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        muya.flush();
+        const saved = muya.getMarkdown(true);
+        expect(saved).toBe('- 항목\n  >     뒤\n- 다음');
+        expect(muya.getState()).toEqual(boot(saved).getState());
+        muya.undo();
+        expect(muya.getState()).toEqual(before);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(saved);
+    });
+
     it.each(['Delete', 'Backspace'])('applies pending code indentation on a paragraph join via %s', (key) => {
         const muya = boot('앞\n\n&nbsp;\n\n텍스트\n\n뒤');
         muya.options.tabSize = 4;

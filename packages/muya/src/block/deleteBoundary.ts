@@ -73,6 +73,17 @@ const paragraphHosts = new Set(['bullet-list', 'order-list', 'task-list', 'block
 export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
     const backward = event.key === 'Backspace';
     const current = content.outMostBlock;
+    // Nested paragraphs can be siblings inside the same quote or item.
+    // Only intercept pending indentation, never cross a container boundary.
+    const paragraph = content.parent;
+    if (paragraph && paragraph !== current && paragraph.blockName === 'paragraph') {
+        const sibling = backward ? paragraph.prev : paragraph.next;
+        if (sibling?.isParent() && sibling.blockName === 'paragraph' && atEdge(content, paragraph, backward)) {
+            return backward
+                ? joinIndentedParagraph(sibling, paragraph, event)
+                : joinIndentedParagraph(paragraph, sibling, event);
+        }
+    }
     if (!current || !atEdge(content, current, backward))
         return false;
 

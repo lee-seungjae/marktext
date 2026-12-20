@@ -1,3 +1,4 @@
+import type { Muya } from '@muyajs/core'
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import type { ElectronApplication, Page } from 'playwright'
@@ -272,6 +273,37 @@ for (const keys of [['Delete'], ['Shift+End', 'Backspace']]) {
       await expect(page.locator('.mu-paragraph-content')).toHaveText(['xy', 'tail'])
       await clickMenuById(app, 'fileSaveMenuItem')
       await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('xy\n\ntail\n')
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+for (const action of ['Delete', 'selection', 'autolink']) {
+  test('typing in a cell after clearing an atomic inline with ' + action, async() => {
+    const link = action === 'autolink'
+    const value = link ? 'https://example.com' : `![이미지](${SVG_DATA_URI})`
+    const { app, page, filePath } = await launchWithMarkdown(`| ${value} | b |\n| --- | --- |\n| c | d |\n`)
+    try {
+      const cells = page.locator('.mu-table-cell-content')
+      if (link) {
+        await cells.first().click()
+        await page.keyboard.press('Home')
+      } else {
+        await selectImage(page)
+        await page.keyboard.press('ArrowLeft')
+      }
+      if (action !== 'Delete') await page.keyboard.press('Shift+End')
+      await page.keyboard.press(action === 'Delete' ? 'Delete' : 'Backspace')
+      await page.keyboard.type('xy')
+      await expect(cells).toHaveText(['xy', 'b', 'c', 'd'])
+      expect(await cells.first().evaluate(node => {
+        const { muya } = (node as HTMLElement & { __MUYA_BLOCK__: { muya: Muya } }).__MUYA_BLOCK__
+        const caret = muya.editor.selection.getTextSelection()
+        return [caret?.focus.block.domNode === node, caret?.focus.offset, caret?.focus.block.text]
+      })).toEqual([true, 2, 'xy'])
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toMatch(/^\| xy +\| b +\|/)
     } finally {
       await app.close()
     }

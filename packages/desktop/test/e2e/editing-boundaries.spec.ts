@@ -55,3 +55,35 @@ for (const action of ['commit', 'cancel', 'word', 'selected word', 'forward word
     }
   })
 }
+
+for (const [label, line] of [
+  ['link', 'head [link](https://example.com) tail'],
+  ['math', 'head $x+y$ tail'],
+  ['middle', 'head ![alt](image.png) tail'],
+  ['leading', '![alt](image.png) tail'],
+  ['reverse', 'head ![alt](image.png) tail'],
+  ['two', 'head ![a](1.png) mid ![b](2.png) tail']
+]) {
+  test('select line with image ' + label, async() => {
+    const { app, page } = await launchWithMarkdown(line + '\n\nend\n')
+    try {
+      const first = page.locator('.mu-paragraph-content').first()
+      await first.locator('.mu-plain-text').last().click()
+      if (label === 'reverse') {
+        await page.keyboard.press('Control+End')
+        await page.keyboard.press('Home')
+        await page.keyboard.press('ArrowLeft')
+        await expectCaret(page, line, line.length)
+        await page.keyboard.press('Shift+Home')
+      } else {
+        await page.keyboard.press('Control+Home')
+        await page.keyboard.press('Shift+End')
+      }
+      await page.keyboard.press('x')
+      await expectCaret(page, 'x', 1)
+      expect((await state(page)).md).toBe('x\n\nend\n')
+    } finally {
+      await app.close()
+    }
+  })
+}

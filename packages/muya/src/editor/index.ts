@@ -361,7 +361,7 @@ export class Editor {
         const block = getBlock(node);
         if (!block?.isParent() || block.muya !== this._muya)
             return;
-        if (block.blockName === 'task-list-item' && offset <= 1) {
+        if ((block.blockName === 'task-list-item' && offset <= 1) || (block.blockName === 'list-item' && offset === 0)) {
             const label = block.firstContentInDescendant();
             if (label?.parent?.parent === block)
                 return label.domNode;
@@ -391,10 +391,18 @@ export class Editor {
         const first = this._textAtBoundary(range.focusNode, range.focusOffset);
         if (!first)
             return;
-        if (range.isCollapsed)
-            range.collapse(first, 0);
-        else if (first.contains(range.anchorNode))
+        if (range.isCollapsed) {
+            // A whitespace-only label renders its spaces hidden on blur.
+            // Reopen it before inserting at a caret parked on the list item.
+            const content = getBlock(first);
+            if (content?.isContent() && content.blockName === 'paragraph.content' && /^[ \t]+$/.test(content.text))
+                content.setCursor(0, 0, true);
+            else
+                range.collapse(first, 0);
+        }
+        else if (first.contains(range.anchorNode)) {
             range.extend(first, 0);
+        }
     }
 
     private _handleTableKey(event: KeyboardEvent, inCell = false): boolean {

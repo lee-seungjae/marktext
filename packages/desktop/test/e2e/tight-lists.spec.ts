@@ -677,3 +677,21 @@ for (const marker of ['- ', '1. ', '- [ ] ']) {
     }
   })
 }
+
+for (const marker of ['- ', '- [ ] ', '1. ']) {
+  test('typing after collapsing a selection onto a whitespace-only item — ' + marker.trim(), async() => {
+    const { app, page, filePath } = await launchWithMarkdown(marker + 'abc\n')
+    try {
+      const labels = page.locator('li .mu-paragraph-content')
+      await labels.first().click()
+      for (const key of ['Home', 'Space', 'Enter', 'x', 'Shift+ArrowUp', 'ArrowLeft', 'y', 'z']) {
+        await page.keyboard.press(key)
+      }
+      await expect(labels).toHaveText(['yz', 'xabc'])
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toMatch(/yz\s+[\s\S]*xabc/)
+    } finally {
+      await app.close()
+    }
+  })
+}

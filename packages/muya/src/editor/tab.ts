@@ -71,6 +71,12 @@ function indentListSelection(muya: Muya, selection: IResolvedTextSelection, firs
     if (!replacements)
         return;
     const anchor = replacements.get(selection.anchor.block) ?? selection.anchor.block;
+    // Recreated items render trailing spaces as hidden markup until
+    // the caret is rendered, just as on the single-item Tab path.
+    if (selection.isCollapsed) {
+        anchor.setCursor(selection.anchor.offset, selection.anchor.offset, true);
+        return;
+    }
     const focus = replacements.get(selection.focus.block) ?? selection.focus.block;
     muya.editor.selection.setSelection(createTextSelectionState(
         { block: anchor, path: anchor.path, offset: selection.anchor.offset },

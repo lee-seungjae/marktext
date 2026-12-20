@@ -655,3 +655,25 @@ for (const marker of ['- [ ] ', '- ', '1. ']) {
     }
   })
 }
+
+for (const marker of ['- ', '1. ', '- [ ] ']) {
+  test('typing survives a space and indent shortcut in a new item — ' + marker.trim(), async() => {
+    const { app, page, filePath } = await launchWithMarkdown(marker + '가나\n')
+    try {
+      const labels = page.locator('li .mu-paragraph-content')
+      await labels.first().click()
+      for (const key of ['End', 'Enter', 'Space', mod + '+]']) await page.keyboard.press(key)
+      await page.keyboard.type('xy')
+      await expect(page.locator('li li .mu-paragraph-content')).toHaveText('xy')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toContain('xy')
+      await page.keyboard.press('End')
+      await page.keyboard.press('Space')
+      await page.keyboard.press(mod + '+[')
+      await page.keyboard.type('ab')
+      await expect(labels).toHaveText(['가나', 'xy ab'])
+    } finally {
+      await app.close()
+    }
+  })
+}

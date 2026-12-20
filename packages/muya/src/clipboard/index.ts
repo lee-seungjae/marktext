@@ -1,5 +1,6 @@
 import type Parent from '../block/base/parent';
 import type { Muya } from '../muya';
+import type { IResolvedTextSelection } from '../selection/types';
 import type { Nullable } from '../types';
 import type { IClipboardPayload } from './copyData';
 import Format from '../block/base/format';
@@ -46,6 +47,14 @@ export function crossBlockReplacement(inputType: string, data: Nullable<string>)
         default:
             return null;
     }
+}
+
+// Chromium can remove the editable span along with the final autolink.
+function deletesAutolinkParagraph({ anchor, focus }: IResolvedTextSelection): boolean {
+    const { domNode, text, blockName } = anchor.block;
+    return blockName === 'paragraph.content' && text.length > 0
+        && Math.abs(anchor.offset - focus.offset) === text.length
+        && !!domNode?.querySelector(`.${CLASS_NAMES.MU_AUTO_LINK_EXTENSION}`);
 }
 
 class Clipboard {
@@ -155,11 +164,17 @@ class Clipboard {
             if (!selection)
                 return;
             if (selection.isSelectionInSameBlock) {
-                // Chromium can detach the editable span when replacing a range
-                // containing a non-editable image, leaving typed text outside it.
-                const images = selection.anchor.block.domNode?.querySelectorAll(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
-                if (!replacement || !images?.length || !Array.from(images).some(image => native.getRangeAt(0).intersectsNode(image)))
-                    return;
+                if (!replacement) {
+                    if (!deletesAutolinkParagraph(selection))
+                        return;
+                }
+                else {
+                    // Replacing a non-editable image can also detach the span.
+                    const images = selection.anchor.block.domNode?.querySelectorAll(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
+                    if (!images?.length || !Array.from(images).some(image => native.getRangeAt(0).intersectsNode(image))) {
+                        return;
+                    }
+                }
             }
 
             event.preventDefault();

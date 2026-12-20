@@ -471,6 +471,14 @@ export class Editor {
                 event.preventDefault();
                 return;
             }
+            // Chromium can issue a separate editing command before compositionend.
+            // Native block splits and deletions invalidate the pending IME range.
+            if (this._isComposing && event instanceof InputEvent && !event.isComposing
+                && (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak'
+                    || event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward')) {
+                event.preventDefault();
+                return;
+            }
             if (this._muya.isReadOnly || this._isComposing)
                 return;
             // A frozen rectangle has no text caret. Chromium otherwise

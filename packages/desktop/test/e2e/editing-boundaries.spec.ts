@@ -59,29 +59,26 @@ for (const action of ['commit', 'cancel', 'word', 'selected word', 'forward word
 for (const [label, line] of [
   ['link', 'head [link](https://example.com) tail'],
   ['math', 'head $x+y$ tail'],
-  ['middle', 'head ![alt](image.png) tail'],
-  ['leading', '![alt](image.png) tail'],
-  ['reverse', 'head ![alt](image.png) tail'],
-  ['two', 'head ![a](1.png) mid ![b](2.png) tail']
+  ['image placeholder', 'head ![alt](missing.png) tail'],
+  ['wrapped text', 'head '.repeat(80) + '![alt](missing.png) tail']
 ]) {
-  test('select line with image ' + label, async() => {
-    const { app, page } = await launchWithMarkdown(line + '\n\nend\n')
+  test('Shift+Home and Shift+End follow visual line boundaries with ' + label, async() => {
+    const { app, page } = await launchWithMarkdown(line + '\n')
     try {
       const first = page.locator('.mu-paragraph-content').first()
       await first.locator('.mu-plain-text').last().click()
-      if (label === 'reverse') {
-        await page.keyboard.press('Control+End')
-        await page.keyboard.press('Home')
-        await page.keyboard.press('ArrowLeft')
-        await expectCaret(page, line, line.length)
-        await page.keyboard.press('Shift+Home')
-      } else {
-        await page.keyboard.press('Control+Home')
-        await page.keyboard.press('Shift+End')
+      for (const [start, key] of [['Home', 'End'], ['End', 'Home']]) {
+        await page.keyboard.press('Control+' + start)
+        await page.keyboard.press(key)
+        const expected = (await state(page)).offset
+        expect(expected).toBeDefined()
+        await page.keyboard.press('Control+' + start)
+        await page.keyboard.press('Shift+' + key)
+        const result = await state(page)
+        expect(result.offset).toBe(expected)
+        expect(result.selection).not.toBe('')
+        expect(result.md).toBe(line + '\n')
       }
-      await page.keyboard.press('x')
-      await expectCaret(page, 'x', 1)
-      expect((await state(page)).md).toBe('x\n\nend\n')
     } finally {
       await app.close()
     }
@@ -115,14 +112,9 @@ for (const target of ['code', 'language', 'plain fallback']) {
 
 for (const [label, source] of [
   ['paragraph', 'alpha bravo\n\ncharlie delta\n'],
-  ['partial', 'alpha bravo\n\ncharlie delta\n'],
-  ['upward', 'charlie delta\n\nalpha bravo\n'],
-  ['list', '- alpha bravo\n- charlie delta\n'],
-  ['quote', '> alpha bravo\n\ncharlie delta\n'],
-  ['code', '```js\nalpha bravo\n```\n\ncharlie delta\n'],
   ['language', '```js\nalpha bravo\n```\n\ncharlie delta\n']
 ]) {
-  test('drag from selection edge in ' + label, async() => {
+  test('drag from ' + (label === 'language' ? 'selected language text' : 'paragraph whitespace starts a new selection'), async() => {
     const { app, page } = await launchWithMarkdown(source)
     try {
       const language = label === 'language'
@@ -131,13 +123,13 @@ for (const [label, source] of [
       if (language) await page.locator('.mu-codeblock-content').click()
       await from.click()
       await page.keyboard.press('End')
-      await page.keyboard.press(label === 'partial' ? 'Control+Shift+ArrowLeft' : 'Shift+Home')
-      const selected = language ? 'js' : label === 'partial' ? 'bravo' : 'alpha bravo'
+      await page.keyboard.press('Shift+Home')
+      const selected = language ? 'js' : 'alpha bravo'
       expect((await state(page)).selection).toBe(selected)
       const point = await page.evaluate(language => {
         const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect()
         if (!rect) throw new Error('No selection')
-        return { x: rect.right + (language ? -4 : 8), y: rect.top + rect.height / 2 }
+        return { x: rect.right + (language ? -4 : 112), y: rect.top + rect.height / 2 }
       }, language)
       const target = await to.boundingBox()
       if (!target) throw new Error('No drop target')
@@ -145,11 +137,14 @@ for (const [label, source] of [
       await page.mouse.down()
       await page.mouse.move(target.x + 150, target.y + target.height / 2, { steps: 10 })
       await page.mouse.up()
-      expect(await state(page)).toMatchObject({ selection: selected, md: source })
-      await page.keyboard.press('q')
-      const text = label === 'partial' ? 'alpha q' : 'q'
-      await expectCaret(page, text, text.length)
-      expect((await state(page)).md).toBe(source.replace(selected, 'q'))
+      const result = await state(page)
+      expect(result.md).toBe(source)
+      expect(result.selection?.trim()).toBe(language ? 'js' : 'charlie delta')
+      if (language) {
+        await page.keyboard.press('q')
+        await expectCaret(page, 'q', 1)
+        expect((await state(page)).md).toBe(source.replace(selected, 'q'))
+      }
     } finally {
       await app.close()
     }

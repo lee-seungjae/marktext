@@ -36,7 +36,7 @@ import { getTextContent } from '../../selection/dom';
 import { contentPath } from '../../selection/state';
 import { SelectionType } from '../../selection/types';
 import { isListItemState } from '../../state/types';
-import { conflict, escapeHTML, firstGraphemeLength, isHTMLElement, isKeyboardEvent, isMouseEvent, lastGraphemeLength, lineBounds } from '../../utils';
+import { conflict, escapeHTML, firstGraphemeLength, isHTMLElement, isKeyboardEvent, isMouseEvent, lastGraphemeLength } from '../../utils';
 import { COLOR_SPAN_CLOSE_TAG, colorPropertyOf, colorSpanOpenTag, isColorStyleEmpty, parseColorStyle } from '../../utils/colorSpan';
 import { correctImageSrc, getImageInfo, imageToMarkdown, isImageToken } from '../../utils/image';
 import { minSpacesAfterMarker, parseListMarker, toListDelimiter } from '../../utils/listMarker';
@@ -1597,32 +1597,6 @@ class Format extends Content {
             block: this,
         }));
         this.update();
-    }
-
-    override beforeKeydown(event: KeyboardEvent): boolean {
-        if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
-            || (event.key !== 'Home' && event.key !== 'End') || this.blockName !== 'paragraph.content') {
-            return false;
-        }
-        const cursor = this.getCursor();
-        if (!cursor)
-            return false;
-
-        // Chromium treats a rendered image as a separate visual line.
-        // Extend across it, but never past an explicit Markdown line break.
-        const offset = cursor.focus.offset;
-        const [start, end] = lineBounds(this.text, offset);
-        const target = event.key === 'Home' ? start : end;
-        for (const node of this.domNode?.querySelectorAll<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`) ?? []) {
-            const image = getImageInfo(node);
-            if (image && image.token.range.start >= Math.min(target, offset)
-                && image.token.range.end <= Math.max(target, offset)) {
-                event.preventDefault();
-                this.setCursor(cursor.anchor.offset, target);
-                return true;
-            }
-        }
-        return false;
     }
 
     override deleteHandler(event: KeyboardEvent): void {

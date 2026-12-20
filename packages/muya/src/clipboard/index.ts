@@ -49,12 +49,12 @@ export function crossBlockReplacement(inputType: string, data: Nullable<string>)
     }
 }
 
-// Chromium can remove the editable span along with the final autolink.
-function deletesAutolinkParagraph({ anchor, focus }: IResolvedTextSelection): boolean {
+// Chromium can remove the editable span along with the final autolink or image.
+function deletesAtomicParagraph({ anchor, focus }: IResolvedTextSelection): boolean {
     const { domNode, text, blockName } = anchor.block;
     return blockName === 'paragraph.content' && text.length > 0
         && Math.abs(anchor.offset - focus.offset) === text.length
-        && !!domNode?.querySelector(`.${CLASS_NAMES.MU_AUTO_LINK_EXTENSION}`);
+        && !!domNode?.querySelector(`.${CLASS_NAMES.MU_AUTO_LINK_EXTENSION}, .${CLASS_NAMES.MU_INLINE_IMAGE}`);
 }
 
 class Clipboard {
@@ -165,7 +165,7 @@ class Clipboard {
                 return;
             if (selection.isSelectionInSameBlock) {
                 if (!replacement) {
-                    if (!deletesAutolinkParagraph(selection))
+                    if (!deletesAtomicParagraph(selection))
                         return;
                 }
                 else {

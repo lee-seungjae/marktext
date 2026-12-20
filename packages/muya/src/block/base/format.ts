@@ -1602,6 +1602,17 @@ class Format extends Content {
     override deleteHandler(event: KeyboardEvent): void {
         const { start, end } = this.getCursor()!;
         const { text } = this;
+        // Native Delete can detach the entire editable span when an
+        // image is the paragraph's only child.
+        if (!start.offset && !end.offset && this.blockName === 'paragraph.content') {
+            const wrapper = this.domNode?.querySelector<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
+            const image = wrapper && getImageInfo(wrapper);
+            if (image && image.token.range.start === 0 && image.token.range.end === text.length) {
+                event.preventDefault();
+                this.deleteImage(image);
+                return;
+            }
+        }
         // Let input handler to handle this case.
         if (start.offset !== end.offset || start.offset !== text.length)
             return;

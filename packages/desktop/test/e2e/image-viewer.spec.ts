@@ -260,3 +260,20 @@ test('centering a picture separates its paragraph on disk and undoes as one edit
     await app.close()
   }
 })
+
+for (const keys of [['Delete'], ['Shift+End', 'Backspace']]) {
+  test('typing after removing a standalone image with ' + keys.join(' then '), async() => {
+    const { app, page, filePath } = await launchWithMarkdown(`![이미지](${SVG_DATA_URI})\n\ntail\n`)
+    try {
+      await selectImage(page)
+      await page.keyboard.press('ArrowLeft')
+      for (const key of keys) await page.keyboard.press(key)
+      await page.keyboard.type('xy')
+      await expect(page.locator('.mu-paragraph-content')).toHaveText(['xy', 'tail'])
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('xy\n\ntail\n')
+    } finally {
+      await app.close()
+    }
+  })
+}

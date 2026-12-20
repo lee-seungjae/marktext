@@ -567,3 +567,32 @@ test('HTML-only clipboard paste preserves explicit breaks and list structure', a
     await app.close()
   }
 })
+
+test('a selection above a pasted footnote cannot end in its identifier', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- [ ] 가나\n  - [x] 다라\n- [ ] 마바\n')
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  try {
+    const labels = page.locator('li .mu-paragraph-content')
+    await labels.last().click()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowRight')
+    await app.evaluate(({ clipboard }) => clipboard.writeText('각주[^1]\n\n[^1]: 정의\n'))
+    await page.keyboard.press('ControlOrMeta+v')
+    await expect(page.locator('.mu-footnote .mu-paragraph-content')).toHaveText('정의바')
+    await page.keyboard.press('Shift+ArrowUp')
+    expect(await page.evaluate(() => {
+      const selection = window.getSelection()
+      return selection?.focusNode?.parentElement?.closest('.mu-content') != null && selection.toString().includes('정의')
+    })).toBe(true)
+    await page.keyboard.press('Delete')
+    await page.keyboard.press('x')
+    await expect(labels.first()).toHaveText('가나')
+    await expect(labels.last()).toHaveText(/x바$/)
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toMatch(/x바\r?\n$/)
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})

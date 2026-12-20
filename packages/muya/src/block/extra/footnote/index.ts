@@ -18,6 +18,7 @@ class Footnote extends Parent {
         // Identifier labels are UI attachments, not document children.
         const label = document.createElement('span');
         label.className = CLASS_NAMES.MU_FOOTNOTE_INPUT;
+        label.contentEditable = 'false';
         label.textContent = state.meta.identifier;
         footnote.domNode!.appendChild(label);
 
@@ -26,6 +27,7 @@ class Footnote extends Parent {
 
         const backlink = document.createElement('i');
         backlink.className = CLASS_NAMES.MU_FOOTNOTE_BACKLINK;
+        backlink.contentEditable = 'false';
         backlink.textContent = '↩︎';
         backlink.addEventListener('click', (event) => {
             event.preventDefault();

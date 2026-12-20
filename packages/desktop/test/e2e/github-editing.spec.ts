@@ -545,3 +545,25 @@ test('typing over text and a trailing image preserves the replacement and undo',
     await app.close()
   }
 })
+
+test('HTML-only clipboard paste preserves explicit breaks and list structure', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('앞\n')
+  try {
+    await page.locator('.mu-paragraph-content').first().click()
+    await page.keyboard.press('End')
+    await app.evaluate(({ clipboard, ClipboardItem }) => clipboard.write([
+      new ClipboardItem({ 'text/html': '<p>붙임<br>글자</p><ul><li>항목</li></ul>' })
+    ]))
+    await page.keyboard.press('ControlOrMeta+v')
+    await expect(page.locator('.mu-container li')).toHaveText('항목')
+    await page.keyboard.press('x')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('앞붙임  \n글자\n\n- 항목x\n')
+    await clickMenuById(app, 'undoMenuItem')
+    await expect(page.locator('.mu-container li')).toHaveText('항목')
+    await clickMenuById(app, 'undoMenuItem')
+    await expect(page.locator('.mu-paragraph-content')).toHaveText(['앞'])
+  } finally {
+    await app.close()
+  }
+})

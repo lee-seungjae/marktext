@@ -7,6 +7,11 @@ describe('getCopyTextType — pre-existing classifier behaviour stays put', () =
         expect(getCopyTextType('<p>x</p>', 'x', PasteType.NORMAL)).toBe('html');
     });
 
+    it('uses HTML without a plain text fallback only for normal paste', () => {
+        expect(getCopyTextType('<p>x</p>', '', PasteType.NORMAL)).toBe('html');
+        expect(getCopyTextType('<p>x</p>', '', PasteType.PASTE_AS_PLAIN_TEXT)).toBe('text');
+    });
+
     it('returns code for <p> text-only', () => {
         expect(getCopyTextType('', '<p>hi</p>', PasteType.NORMAL)).toBe('code');
     });

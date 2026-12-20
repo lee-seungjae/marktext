@@ -492,7 +492,8 @@ export class Editor {
             // Native block splits and deletions invalidate the pending IME range.
             if (this._isComposing && event instanceof InputEvent && !event.isComposing
                 && (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak'
-                    || event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward')) {
+                    || event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward'
+                    || event.inputType === 'deleteWordBackward' || event.inputType === 'deleteWordForward')) {
                 event.preventDefault();
                 return;
             }

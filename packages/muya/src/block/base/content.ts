@@ -735,18 +735,20 @@ class Content extends TreeNode {
         }
     }
 
-    // Give Chromium an IME anchor after a trailing newline so it does not overwrite
-    // the newline and lose the first keystroke (#3468). An empty node is ignored.
+    // Give Chromium a text node after a trailing newline (#3468) or image.
+    // At an element boundary it may otherwise never send compositionend.
     // The zero-width anchor exists only during composition, outside text-offset mapping.
     private _seedCompositionAnchor() {
         const { domNode } = this;
         const cursor = this.getCursor();
+        const afterImage = domNode?.lastChild instanceof Element
+            && domNode.lastChild.classList.contains(CLASS_NAMES.MU_INLINE_IMAGE);
         if (
             domNode == null
             || cursor == null
             || cursor.start.offset !== cursor.end.offset
             || cursor.start.offset !== this.text.length
-            || !this.text.endsWith('\n')
+            || (!this.text.endsWith('\n') && !afterImage)
         ) {
             return;
         }
@@ -765,9 +767,10 @@ class Content extends TreeNode {
             this._compositionLineEnd = lineEnd;
         }
 
-        // Place the caret before the zero-width space; a trailing caret draws left of the composing glyph.
+        // After an image Chromium needs text before the caret to track
+        // composition. A newline instead needs the anchor after the caret.
         const range = document.createRange();
-        range.setStart(anchor, 0);
+        range.setStart(anchor, afterImage ? anchor.length : 0);
         range.collapse(true);
         const selection = document.getSelection();
         selection?.removeAllRanges();

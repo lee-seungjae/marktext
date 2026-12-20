@@ -349,3 +349,41 @@ test('typing after Shift+Right at an empty paragraph before a table preserves bo
     await app.close()
   }
 })
+
+test('IME replaces a backward range starting at a hidden table break only on commit', async() => {
+  const source = 'before\n\n' + markdown.replace('alpha', '<br/>alpha') + '\ntail\n'
+  const { app, page, filePath } = await launchWithMarkdown(source)
+  try {
+    const cells = page.locator('.mu-table-cell-content')
+    const tail = page.locator('.mu-paragraph-content').last()
+    const session = await page.context().newCDPSession(page)
+    for (const cancel of [true, false]) {
+      const start = await tail.boundingBox()
+      const end = await cells.first().boundingBox()
+      if (!start || !end) throw new Error('Missing selection endpoints')
+      await page.mouse.move(start.x + 1, start.y + start.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(end.x + 20, end.y + end.height / 2, { steps: 12 })
+      await page.mouse.up()
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain('delta')
+      for (const text of ['ㅎ', '한']) {
+        await session.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 })
+      }
+      if (cancel) {
+        await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+        await expect(cells).toHaveCount(4)
+        await expect(tail).toHaveText('tail')
+        await page.keyboard.press('ArrowRight')
+      } else {
+        await session.send('Input.insertText', { text: '한' })
+        await page.keyboard.press('x')
+        await expect(cells).toHaveCount(0)
+        await expect(tail).toHaveText('한xtail')
+      }
+    }
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('before\n\n한xtail\n')
+  } finally {
+    await app.close()
+  }
+})

@@ -450,7 +450,14 @@ export class Editor {
             // Chromium can delete selected text and detach intervening blocks
             // before composition ends, even when the user cancels the IME.
             this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision };
-            document.getSelection()?.collapseToStart();
+            // A table can begin with hidden source for a rendered <br>.
+            // Chromium never finishes composition inside that hidden span.
+            const native = document.getSelection();
+            const start = native?.getRangeAt(0).startContainer;
+            if (start?.parentElement?.closest(`.${CLASS_NAMES.MU_HIDE}`))
+                native?.collapseToEnd();
+            else
+                native?.collapseToStart();
         }
     }
 

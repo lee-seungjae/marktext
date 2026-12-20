@@ -19,13 +19,13 @@ https://github.com/lee-seungjae/marktext/blob/github-editing/INSTALL.md
 
 ## 직접 설치하기
 
-[Windows x64 ZIP](https://github.com/lee-seungjae/marktext/releases/download/v0.24.0-github.7/MarkText-GitHub-win-x64.zip) · [Mac Apple Silicon DMG](https://github.com/lee-seungjae/marktext/releases/download/v0.24.0-github.7/MarkText-GitHub-mac-arm64.dmg) · [Mac Intel DMG](https://github.com/lee-seungjae/marktext/releases/download/v0.24.0-github.7/MarkText-GitHub-mac-x64.dmg)
+[Windows x64 ZIP](https://github.com/lee-seungjae/marktext/releases/download/v0.24.0-github.8/MarkText-GitHub-win-x64.zip) · [Mac Apple Silicon DMG](https://github.com/lee-seungjae/marktext/releases/download/v0.24.0-github.8/MarkText-GitHub-mac-arm64.dmg) · [Mac Intel DMG](https://github.com/lee-seungjae/marktext/releases/download/v0.24.0-github.8/MarkText-GitHub-mac-x64.dmg)
 
-Windows에서는 압축을 모두 풀고 `marktext.exe`를 실행하세요. Mac에서는 DMG를 열고 MarkText를 응용 프로그램 폴더에 복사하세요. Mac 앱은 Apple 공증을 받지 않았습니다. [설치 안내 및 체크섬](https://github.com/lee-seungjae/marktext/releases/tag/v0.24.0-github.7)
+Windows에서는 압축을 모두 풀고 `marktext.exe`를 실행하세요. Mac에서는 DMG를 열고 MarkText를 응용 프로그램 폴더에 복사하세요. Mac 앱은 Apple 공증을 받지 않았습니다. [설치 안내 및 체크섬](https://github.com/lee-seungjae/marktext/releases/tag/v0.24.0-github.8)
 
 ## 업데이트 알림
 
-**`github.6` 이하를 사용 중이라면** 위의 AI 요청문이나 다운로드 링크로 먼저 `github.7`을 설치하세요. 이전 버전에서는 이번 알림이 뜨지 않습니다.
+**`github.6` 이하에서는 업데이트 알림이 뜨지 않습니다.** 위의 AI 요청문이나 다운로드 링크로 최신 버전을 설치하세요.
 
 `github.7`부터 Windows x64와 Mac 앱은 실행할 때 한 번 이 포크의 공개 릴리스를 확인합니다. 새 버전이 있으면 다음 중 하나를 선택할 수 있습니다.
 

@@ -336,3 +336,16 @@ test('dragging off a format button keeps the selected cell text editable', async
     await app.close()
   }
 })
+
+test('typing after Shift+Right at an empty paragraph before a table preserves both blocks', async() => {
+  const { app, page } = await launchWithMarkdown('a\n\n' + markdown + '\ntail\n')
+  try {
+    const labels = page.locator('.mu-paragraph-content')
+    await labels.first().click()
+    for (const key of ['End', 'Backspace', 'Shift+ArrowRight', 'x', 'y']) await page.keyboard.press(key)
+    await expect(labels).toHaveText(['xy', 'tail'])
+    await expect(page.locator('.mu-table-cell-content')).toHaveText(['alpha', 'bravo', 'charlie', 'delta'])
+  } finally {
+    await app.close()
+  }
+})

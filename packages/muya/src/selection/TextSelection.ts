@@ -9,6 +9,7 @@ import type Selection from './index';
 import type { IAnchorFocusInfo, INodeOffset, IResolvedTextSelection, ISelectionEndpoints } from './types';
 import { revealBlock } from '../block/folding';
 import { isHTMLElement, isMouseEvent } from '../utils';
+import { getBlock } from '../utils/dom';
 import logger from '../utils/logger';
 import {
     compareParagraphsOrder,
@@ -240,6 +241,17 @@ class TextSelection {
     private _boundTableSelection() {
         if (!this._muya.options.githubFormatting || this._muya.isReadOnly || this._selection.table.hasSelection)
             return;
+        // Shift+Right can stop on the figure before the first cell.
+        // That endpoint has no text offset and a native edit can split the table.
+        const native = this._doc.getSelection();
+        if (native?.focusOffset === 0 && isHTMLElement(native.focusNode) && native.anchorNode
+            && getBlock(native.focusNode)?.blockName === 'table') {
+            const anchor = resolveEndpoint(native.anchorNode, native.anchorOffset);
+            if (anchor?.block.muya === this._muya && anchor.block.nextContentInContext()?.getAnchor()?.domNode === native.focusNode) {
+                this.setSelection(anchor, { ...anchor, offset: anchor.block.text.length });
+                return;
+            }
+        }
         const range = this.getSelection();
         if (!range || range.isSelectionInSameBlock || range.anchor.block.muya !== this._muya || range.focus.block.muya !== this._muya)
             return;

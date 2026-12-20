@@ -169,6 +169,7 @@ function targetAt(muya: Muya, x: number, y: number): IPointTarget | null {
 export class TextDrag {
     private _eventIds: string[] = [];
     private _source: ITextDragSource | null = null;
+    private _edge: { block: Content; selection: ITextSelectionState } | null = null;
     private _origin = { x: 0, y: 0 };
     private _point = { x: 0, y: 0 };
     private _dragging = false;
@@ -236,6 +237,7 @@ export class TextDrag {
     private _jsonChanged = () => this.cancel(false);
 
     cancel(restore = true): void {
+        this._edge = null;
         const source = this._source;
         if (!source)
             return;
@@ -259,13 +261,17 @@ export class TextDrag {
             return;
         const source = getTextDragSource(this._muya);
         const native = document.getSelection();
-        if (!source || !native?.rangeCount)
+        if (!native?.rangeCount || native.isCollapsed || this._muya.isReadOnly || this._muya.editor.isComposing)
             return;
         const inside = [...native.getRangeAt(0).getClientRects()].some(rect =>
             event.clientX >= rect.left && event.clientX <= rect.right
             && event.clientY >= rect.top && event.clientY <= rect.bottom,
         );
-        if (!inside || findContentDOM(event.target) !== source.block.domNode)
+        if (!source || !inside) {
+            this._rememberEdge(event, source, inside);
+            return;
+        }
+        if (findContentDOM(event.target) !== source.block.domNode)
             return;
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -276,6 +282,24 @@ export class TextDrag {
         this._origin = this._point = { x: event.clientX, y: event.clientY };
         this._cursor = this._muya.domNode.style.cursor;
     };
+
+    // A press past the last glyph starts a new native selection at the
+    // same caret. Dragging into another block would select that block.
+    private _rememberEdge(event: MouseEvent, source: ITextDragSource | null, inside: boolean) {
+        const range = this._muya.editor.selection.getTextSelection();
+        if (!range?.isSelectionInSameBlock || range.isCollapsed)
+            return;
+        const block = range.anchor.block;
+        if (block.blockName === 'table.cell.content')
+            return;
+        const hit = targetAt(this._muya, event.clientX, event.clientY)?.endpoint;
+        if (hit?.block !== block)
+            return;
+        if ((source?.end === block.text.length && hit.offset === source.end)
+            || (block.blockName === 'language-input' && inside)) {
+            this._edge = { block, selection: createTextSelectionState(range.anchor, range.focus) };
+        }
+    }
 
     // Native mouse-drag sources can omit buttons; the captured down/up events own the gesture.
     private _move = (event: Event) => {
@@ -314,7 +338,19 @@ export class TextDrag {
     };
 
     private _up = (event: Event) => {
-        if (!this._source || !(event instanceof MouseEvent) || event.button !== 0)
+        if (!(event instanceof MouseEvent) || event.button !== 0)
+            return;
+        const edge = this._edge;
+        this._edge = null;
+        if (edge && event.target instanceof Node && findContentDOM(event.target) !== edge.block.domNode
+            && this._muya.isBlockInDocument(edge.block)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            this._muya.setSelection(edge.selection);
+            this._suppressClick = true;
+            return;
+        }
+        if (!this._source)
             return;
         event.preventDefault();
         event.stopImmediatePropagation();

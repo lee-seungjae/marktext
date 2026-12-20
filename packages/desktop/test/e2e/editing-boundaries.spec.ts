@@ -112,3 +112,46 @@ for (const target of ['code', 'language', 'plain fallback']) {
     }
   })
 }
+
+for (const [label, source] of [
+  ['paragraph', 'alpha bravo\n\ncharlie delta\n'],
+  ['partial', 'alpha bravo\n\ncharlie delta\n'],
+  ['upward', 'charlie delta\n\nalpha bravo\n'],
+  ['list', '- alpha bravo\n- charlie delta\n'],
+  ['quote', '> alpha bravo\n\ncharlie delta\n'],
+  ['code', '```js\nalpha bravo\n```\n\ncharlie delta\n'],
+  ['language', '```js\nalpha bravo\n```\n\ncharlie delta\n']
+]) {
+  test('drag from selection edge in ' + label, async() => {
+    const { app, page } = await launchWithMarkdown(source)
+    try {
+      const language = label === 'language'
+      const from = language ? page.locator('.mu-language-input').first() : page.locator('.mu-content').filter({ hasText: 'alpha bravo' }).first()
+      const to = page.locator('.mu-content').filter({ hasText: 'charlie delta' }).first()
+      if (language) await page.locator('.mu-codeblock-content').click()
+      await from.click()
+      await page.keyboard.press('End')
+      await page.keyboard.press(label === 'partial' ? 'Control+Shift+ArrowLeft' : 'Shift+Home')
+      const selected = language ? 'js' : label === 'partial' ? 'bravo' : 'alpha bravo'
+      expect((await state(page)).selection).toBe(selected)
+      const point = await page.evaluate(language => {
+        const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect()
+        if (!rect) throw new Error('No selection')
+        return { x: rect.right + (language ? -4 : 8), y: rect.top + rect.height / 2 }
+      }, language)
+      const target = await to.boundingBox()
+      if (!target) throw new Error('No drop target')
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.down()
+      await page.mouse.move(target.x + 150, target.y + target.height / 2, { steps: 10 })
+      await page.mouse.up()
+      expect(await state(page)).toMatchObject({ selection: selected, md: source })
+      await page.keyboard.press('q')
+      const text = label === 'partial' ? 'alpha q' : 'q'
+      await expectCaret(page, text, text.length)
+      expect((await state(page)).md).toBe(source.replace(selected, 'q'))
+    } finally {
+      await app.close()
+    }
+  })
+}

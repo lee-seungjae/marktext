@@ -26,6 +26,7 @@ class TableRectSelection {
     private _anchor: Nullable<ICellPosition> = null;
     private _focus: Nullable<ICellPosition> = null;
     private _isSelecting = false;
+    private _keyboardOffset: number | null = null;
     private _dragEventIds: string[] = [];
 
     static create(muya: Muya): TableRectSelection {
@@ -42,6 +43,7 @@ class TableRectSelection {
     }
 
     setSelection(selection: ITableRectSelection): void {
+        this._keyboardOffset = null;
         const { anchor, focus } = selection;
         const { table, anchorCell, focusCell } = selection.context;
         this._table = table;
@@ -174,6 +176,20 @@ class TableRectSelection {
         this._renderHighlight();
     }
 
+    // Only a rectangle extended from a text caret has an insertion point.
+    // Do not overwrite any selected cells when typing resumes there.
+    resumeKeyboardCaret(): boolean {
+        if (this._keyboardOffset == null || !this.hasSelection || this.isSingleCellSelected())
+            return false;
+        const content = this._anchor?.cell.firstChild;
+        if (!content?.isContent())
+            return false;
+        const offset = Math.min(this._keyboardOffset, content.text.length);
+        this.clear();
+        content.setCursor(offset, offset, true);
+        return true;
+    }
+
     extendByKey(event: KeyboardEvent): boolean {
         if (!event.shiftKey || !this._muya.options.githubFormatting)
             return false;
@@ -208,6 +224,8 @@ class TableRectSelection {
             return false;
         if (target === cell && text && (key === 'ArrowLeft' || key === 'ArrowRight'))
             return true;
+        if (text?.isCollapsed && key.startsWith('Arrow'))
+            this._keyboardOffset = text.anchor.offset;
         this._table = table;
         this._anchor ??= { cell, row, column };
         this._focus = { cell: target, row: target.rowOffset, column: target.columnOffset };
@@ -430,6 +448,7 @@ class TableRectSelection {
     clear(): void {
         this._detachDragEvents();
         this._clearHighlight();
+        this._keyboardOffset = null;
         this._table = null;
         this._anchor = null;
         this._focus = null;

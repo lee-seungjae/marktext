@@ -1,3 +1,4 @@
+import type { Muya } from '@muyajs/core'
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { clickMenuById, launchWithMarkdown, sendIpcToRenderer } from './helpers'
@@ -241,6 +242,49 @@ for (const reverse of [false, true]) {
       await clickMenuById(app, 'undoMenuItem')
       await expect(cells).toHaveText(['alpha', 'bravo', 'charlie', 'delta'])
       await expect(paragraphs).toHaveText(['before', 'after'])
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+for (const [index, key, move] of [
+  [3, 'Shift+ArrowUp', false],
+  [1, 'Shift+ArrowDown', false],
+  [3, 'Control+Shift+ArrowUp', true]
+] as const) {
+  test(`typing after ${key} resumes at the original table caret`, async() => {
+    const { app, page } = await launchWithMarkdown('| p | q |\n| --- | --- |\n| r | sbravo |\n')
+    try {
+      const cells = page.locator('.mu-table-cell-content')
+      const cell = cells.nth(index)
+      await cell.click()
+      await page.keyboard.press('Home')
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.press(key)
+      await expect(page.locator('.mu-table-cell-selected')).toHaveCount(2)
+      if (move) await page.keyboard.press('ArrowDown')
+      await page.keyboard.type('ab')
+      const expected = ['p', 'q', 'r', 'sbravo']
+      expected[index] = index === 3 ? 'sabbravo' : 'qab'
+      await expect(cells).toHaveText(expected)
+      await expect(page.locator('.mu-table-cell-selected')).toHaveCount(0)
+      const state = await cell.evaluate((node) => {
+        const { muya } = (node as HTMLElement & { __MUYA_BLOCK__: { muya: Muya } }).__MUYA_BLOCK__
+        const caret = muya.editor.selection.getTextSelection()
+        return {
+          blocks: muya.getState().map(block => block.name),
+          markdown: muya.getMarkdown(true).replace(/ +\|/g, ' |').replace(/-{3,}/g, '---'),
+          offset: caret?.focus.offset,
+          inside: caret?.isCollapsed && caret.focus.block.domNode === node && node.contains(window.getSelection()?.focusNode ?? null)
+        }
+      })
+      expect(state).toEqual({
+        blocks: ['table'],
+        markdown: `| p | ${expected[1]} |\n| --- | --- |\n| r | ${expected[3]} |\n`,
+        offset: 3,
+        inside: true
+      })
     } finally {
       await app.close()
     }

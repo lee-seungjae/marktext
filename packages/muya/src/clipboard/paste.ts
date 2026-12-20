@@ -610,6 +610,23 @@ interface IPasteData {
     internalImage?: IClipboardImage | null;
 }
 
+// Code and language fields need literal characters, not Markdown markers.
+// Parse in an inert template so pasted markup never enters the live page.
+function literalClipboardText(html: string): string {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const fragment = template.content;
+    for (const node of fragment.querySelectorAll('script, style, template, noscript'))
+        node.remove();
+    for (const br of fragment.querySelectorAll('br'))
+        br.replaceWith('\n');
+    for (const block of fragment.querySelectorAll('p, div, li, pre, tr, h1, h2, h3, h4, h5, h6')) {
+        if (block.nextSibling && !block.textContent?.endsWith('\n') && !block.nextSibling.textContent?.startsWith('\n'))
+            block.after('\n');
+    }
+    return fragment.textContent ?? '';
+}
+
 function applyNormalizedPaste(
     clipboard: Clipboard,
     anchorBlock: Content,
@@ -636,20 +653,19 @@ function applyNormalizedPaste(
     };
 
     if (/html|text/.test(copyType)) {
+        if (anchorBlock.blockName === 'codeblock.content' || anchorBlock.blockName === 'language-input') {
+            applyLiteralPaste(clipboard, ctx, text || literalClipboardText(html));
+            return;
+        }
         const markdown
-            = copyType === 'html' && anchorBlock.blockName !== 'codeblock.content'
+            = copyType === 'html'
                 ? new HtmlToMarkdown({ bulletListMarker, githubFormatting }).generate(html)
                 : text;
 
         // Even a single pasted line can introduce block syntax such as a heading or list.
-        const isLiteralAnchor
-            = anchorBlock.blockName === 'language-input'
-                || anchorBlock.blockName === 'table.cell.content'
-                || anchorBlock.blockName === 'codeblock.content';
-
         const isPlainInlineSpaces = /^ +$/.test(text);
 
-        if (isLiteralAnchor || isPlainInlineSpaces)
+        if (anchorBlock.blockName === 'table.cell.content' || isPlainInlineSpaces)
             applyLiteralPaste(clipboard, ctx, isPlainInlineSpaces ? text : markdown);
         else
             applyParsedPaste(clipboard, ctx, markdown, fragment);

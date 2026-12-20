@@ -87,3 +87,28 @@ for (const [label, line] of [
     }
   })
 }
+
+for (const target of ['code', 'language', 'plain fallback']) {
+  test('HTML clipboard in ' + target, async() => {
+    const { app, page } = await launchWithMarkdown('```js\ncode\n```\n')
+    try {
+      const language = target === 'language'
+      await page.locator('.mu-codeblock-content').first().click()
+      if (language) await page.locator('.mu-language-input').first().click()
+      await page.keyboard.press('End')
+      if (language) await page.keyboard.press('Shift+Home')
+      await app.evaluate(({ clipboard, ClipboardItem }, target) => clipboard.write([new ClipboardItem({
+        'text/html': target === 'language' ? '<b>ts</b>' : '<p>붙임<br>글자</p>',
+        ...(target === 'plain fallback' ? { 'text/plain': 'literal' } : {})
+      })]), target)
+      await page.keyboard.press('ControlOrMeta+v')
+      const text = language ? 'ts' : target === 'code' ? 'code붙임\n글자' : 'codeliteral'
+      await expect.poll(async() => (await state(page)).text).toBe(text)
+      await page.keyboard.press('z')
+      await expectCaret(page, text + 'z', text.length + 1)
+      expect((await state(page)).md).toBe(language ? '```tsz\ncode\n```\n' : '```js\n' + text + 'z\n```\n')
+    } finally {
+      await app.close()
+    }
+  })
+}

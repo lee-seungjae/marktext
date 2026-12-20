@@ -1,4 +1,5 @@
-import { Menu, MenuItem, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { Menu, MenuItem, type BrowserWindow, type IpcMainEvent, type MenuItemConstructorOptions } from 'electron'
+import type { TableMenuContext } from '@shared/types/ipc'
 import {
   getCUT,
   getCOPY,
@@ -58,12 +59,31 @@ const isInsideEditor = (params: ContextMenuParams): boolean => {
   return isEditable && !inputFieldType && !!editFlags.canEditRichly
 }
 
-export const showEditorContextMenu = (
+let nextRequest = 0
+
+const requestTableContext = (win: BrowserWindow, request: number) =>
+  new Promise<TableMenuContext | null>((resolve) => {
+    const { ipc } = win.webContents
+    const finish = (context: TableMenuContext | null) => {
+      clearTimeout(timer)
+      ipc.off('mt::cm-table-items', receive)
+      resolve(context)
+    }
+    const receive = (_event: IpcMainEvent, id: number, context: TableMenuContext | null) => {
+      if (id === request) finish(context)
+    }
+    // The normal editing menu must also work while the rich editor is unmounted.
+    const timer = setTimeout(() => finish(null), 250)
+    ipc.on('mt::cm-table-items', receive)
+    win.webContents.send('mt::cm-table-request', request)
+  })
+
+export const showEditorContextMenu = async(
   win: BrowserWindow,
-  event: ContextMenuEvent,
+  _event: ContextMenuEvent,
   params: ContextMenuParams,
   isSpellcheckerEnabled: boolean
-): void => {
+): Promise<void> => {
   const {
     isEditable,
     hasImageContents,
@@ -78,7 +98,12 @@ export const showEditorContextMenu = (
 
   if (isInsideEditor(params) && !hasImageContents) {
     const hasText = selectionText.trim().length > 0
-    const canCopy = hasText && editFlags.canCut && editFlags.canCopy
+    const request = ++nextRequest
+    const table = await requestTableContext(win, request)
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return
+
+    // A rectangle is highlighted by Muya without a native text selection.
+    const canCopy = table?.hasSelection || (hasText && editFlags.canCut && editFlags.canCopy)
     const isMisspelled = isEditable && !!selectionText && !!misspelledWord
 
     const menu = new Menu()
@@ -102,6 +127,17 @@ export const showEditorContextMenu = (
       menu.append(new MenuItem(SEPARATOR))
     }
 
+    for (const { id, label, enabled } of table?.items ?? []) {
+      menu.append(new MenuItem({
+        id: `table-${id}`,
+        label,
+        enabled,
+        click: () => win.webContents.send('mt::cm-table-action', request, id)
+      }))
+      if (id === 'removeRow' || id === 'removeColumn') menu.append(new MenuItem(SEPARATOR))
+    }
+    if (table) menu.append(new MenuItem(SEPARATOR))
+
     const contextItems = getContextItems()
     const copyItemIds = new Set([
       'cutMenuItem',
@@ -115,15 +151,13 @@ export const showEditorContextMenu = (
       }
       menu.append(new MenuItem(item))
     })
-    // The original JS passes an array literal here, which Electron treats as
-    // the options object. Cast to satisfy the typed overload.
-    // The original JS passed an array literal — Electron tolerated it. The
-    // typed overload wants an options object, so produce one explicitly.
-    // `event` is intentionally unused (params carries x/y); the function
-    // signature keeps it to mirror the webContents.on('context-menu', ...)
-    // (event, params) shape.
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-    event
-    menu.popup({ window: win, x: params.x, y: params.y })
+    menu.popup({
+      window: win,
+      x: params.x,
+      y: params.y,
+      callback: () => {
+        if (table && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('mt::cm-table-action', request, null)
+      }
+    })
   }
 }

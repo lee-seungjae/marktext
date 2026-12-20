@@ -28,6 +28,7 @@ export const nl = {
         'Insert Column Left': 'Kolom invoegen links',
         'Insert Column Right': 'Kolom invoegen rechts',
         'Remove Column': 'Kolom verwijderen',
+        'Clear Cell Contents': 'Celinhoud wissen',
         // quickInsert
         'Paragraph': 'Alinea',
         'Horizontal Line': 'Horizontale lijn',

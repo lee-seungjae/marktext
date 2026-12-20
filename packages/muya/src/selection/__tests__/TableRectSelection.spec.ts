@@ -201,3 +201,87 @@ describe('cross-cell table selection — cut', () => {
         expect(muya.editor.selection.table.hasSelection).toBe(false);
     });
 });
+
+describe('table context actions', () => {
+    it.each([
+        ['insertRowAbove', ['a1', '', '', 'a2', 'a3']],
+        ['insertRowBelow', ['a1', 'a2', 'a3', '', '']],
+        ['removeRow', ['a1']],
+        ['insertColumnLeft', ['a1', '', '', 'b1', 'c1']],
+        ['insertColumnRight', ['a1', 'b1', 'c1', '', '']],
+        ['removeColumn', ['a1']],
+    ] as const)('applies %s once per selected row or column, with one undo', (id, expected) => {
+        const muya = bootMuya(TABLE_MD);
+        const table = firstTable(muya);
+        const before = muya.getMarkdown();
+        dragSelect(table, 2, 2, 1, 1);
+        const commands = muya.editor.selection.table.prepareEditCommands(cellDom(table, 1, 2));
+        const item = commands.find(command => command.id === id)!;
+        expect(item.label).toContain('×2');
+        expect(selectedCount(table)).toBe(4);
+        item.execute();
+
+        const rows = table.getState().children;
+        const cells = id.includes('Row') ? rows.map(row => row.children[0]) : rows[0].children;
+        expect(cells.map(cell => cell.text)).toEqual(expected);
+        expect(selectedCount(table)).toBe(0);
+        expect(muya.getSelection()?.kind).toBe('text');
+        muya.undo();
+        expect(muya.getMarkdown()).toBe(before);
+    });
+
+    it('keeps clear scoped to the selected cells, even when whole rows are selected', () => {
+        const muya = bootMuya(TABLE_MD);
+        const table = firstTable(muya);
+        dragSelect(table, 2, 2, 1, 0);
+        const commands = muya.editor.selection.table.prepareEditCommands(cellDom(table, 2, 1));
+        expect(commands.find(item => item.id === 'removeColumn')?.enabled).toBe(false);
+        expect(commands.find(item => item.id === 'removeRow')?.enabled).toBe(true);
+        const clear = commands.find(item => item.id === 'clearCells')!;
+        expect(clear.label).toContain('×6');
+        clear.execute();
+        expect(table.getState().children.map(row => row.children.map(cell => cell.text))).toEqual([
+            ['a1', 'b1', 'c1'],
+            ['', '', ''],
+            ['', '', ''],
+        ]);
+    });
+
+    it('targets only the clicked cell outside the selection and protects the last row and column', () => {
+        const muya = bootMuya(TABLE_MD);
+        const table = firstTable(muya);
+        dragSelect(table, 0, 0, 1, 1);
+        const actions = muya.editor.selection.table.prepareEditCommands(cellDom(table, 2, 2));
+        expect(selectedCount(table)).toBe(0);
+        actions.find(item => item.id === 'clearCells')!.execute();
+        expect(muya.getMarkdown()).toContain('b2');
+        expect(muya.getMarkdown()).not.toContain('c3');
+
+        const before = muya.getMarkdown();
+        dragSelect(table, 0, 0, 2, 2);
+        const deletes = muya.editor.selection.table.prepareEditCommands(cellDom(table, 1, 1))
+            .filter(command => command.id.startsWith('remove'));
+        expect(deletes.map(command => command.enabled)).toEqual([false, false]);
+        for (const item of deletes)
+            item.execute();
+        expect(muya.getMarkdown()).toBe(before);
+    });
+
+    it('ignores non-cell targets, read-only documents and stale menu commands', () => {
+        const muya = bootMuya(TABLE_MD);
+        const table = firstTable(muya);
+        const target = cellDom(table, 1, 2);
+        const controller = muya.editor.selection.table;
+        expect(controller.prepareEditCommands(muya.domNode)).toEqual([]);
+        const commands = controller.prepareEditCommands(target);
+        const before = muya.getMarkdown();
+        muya.setReadOnly(true);
+        expect(controller.prepareEditCommands(target)).toEqual([]);
+        commands[0].execute();
+        expect(muya.getMarkdown()).toBe(before);
+        muya.setReadOnly(false);
+        muya.setContent('other document');
+        commands[0].execute();
+        expect(muya.getMarkdown().trim()).toBe('other document');
+    });
+});

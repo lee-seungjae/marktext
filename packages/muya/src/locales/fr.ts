@@ -28,6 +28,7 @@ export const fr = {
         'Insert Column Left': 'Insérer une colonne à gauche',
         'Insert Column Right': 'Insérer une colonne à droite',
         'Remove Column': 'Supprimer la colonne',
+        'Clear Cell Contents': 'Effacer le contenu des cellules',
         // quickInsert
         'Paragraph': 'Paragraphe',
         'Horizontal Line': 'Ligne horizontale',

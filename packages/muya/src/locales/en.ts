@@ -28,6 +28,7 @@ export const en = {
         'Insert Column Left': 'Insert Column Left',
         'Insert Column Right': 'Insert Column Right',
         'Remove Column': 'Remove Column',
+        'Clear Cell Contents': 'Clear Cell Contents',
         // quickInsert
         'Paragraph': 'Paragraph',
         'Horizontal Line': 'Horizontal Line',

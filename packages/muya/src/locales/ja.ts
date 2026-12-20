@@ -28,6 +28,7 @@ export const ja = {
         'Insert Column Left': '左側へ列を挿入する',
         'Insert Column Right': '右側へ列を挿入する',
         'Remove Column': '列を削除する',
+        'Clear Cell Contents': 'セルの内容をクリア',
         // quickInsert
         'Paragraph': '一般段落',
         'Horizontal Line': '水平分割線',

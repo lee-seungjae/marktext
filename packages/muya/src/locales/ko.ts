@@ -28,6 +28,7 @@ export const ko = {
         'Insert Column Left': '왼쪽에 열 삽입',
         'Insert Column Right': '오른쪽에 열 삽입',
         'Remove Column': '열 삭제',
+        'Clear Cell Contents': '셀 내용 지우기',
         // quickInsert
         'Paragraph': '단락',
         'Horizontal Line': '수평선',

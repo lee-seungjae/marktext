@@ -4,9 +4,10 @@ import type { Muya } from '../muya';
 import type { ITableState } from '../state/types';
 import type { Nullable } from '../types';
 import type { ITableRectSelection } from './types';
-import { CLASS_NAMES } from '../config';
+import { CLASS_NAMES, isOsx } from '../config';
 import { isMouseEvent } from '../utils';
 import { getBlock } from '../utils/dom';
+import { tableEditCommands } from './tableEdit';
 import { SelectionType } from './types';
 
 const SELECTED_CLASS = CLASS_NAMES.MU_TABLE_CELL_SELECTED;
@@ -235,13 +236,37 @@ class TableRectSelection {
         return true;
     }
 
+    prepareEditCommands(target: EventTarget | null) {
+        const position = this._cellPosition(target);
+        if (!position || this._muya.isReadOnly || !this._muya.isBlockInDocument(position.cell))
+            return [];
+
+        const { cell, row, column } = position;
+        if (this.hasSelection) {
+            const selection = this._muya.getSelection();
+            if (selection?.kind === SelectionType.TABLE && selection.context.table === cell.table) {
+                const { range } = selection.context;
+                if (row >= range.startRow && row <= range.endRow && column >= range.startColumn && column <= range.endColumn)
+                    return tableEditCommands(this._muya, cell, range);
+            }
+            this.clear();
+            cell.firstContentInDescendant()?.setCursor(0, 0, true);
+        }
+        return tableEditCommands(this._muya, cell, {
+            startRow: row,
+            endRow: row,
+            startColumn: column,
+            endColumn: column,
+        });
+    }
+
     private _attach(): void {
         const { eventCenter, domNode } = this._muya;
         eventCenter.attachDOMEvent(domNode, 'mousedown', this._onMouseDown);
     }
 
     private _onMouseDown = (event: Event): void => {
-        if (!isMouseEvent(event) || event.button === 2)
+        if (!isMouseEvent(event) || event.button === 2 || (isOsx && event.ctrlKey))
             return;
 
         // A fresh interaction exits the frozen rectangle so caret editing can resume.

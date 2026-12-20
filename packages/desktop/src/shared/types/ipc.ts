@@ -104,7 +104,13 @@ export interface IpcInvokeChannels extends StateIpcInvokeChannels {
   // no need to pass windowId. Payload is the editor+project+layout snapshot.
 }
 
+export interface TableMenuContext {
+  hasSelection: boolean
+  items: Array<{ id: string; label: string; enabled: boolean }>
+}
+
 export interface IpcSendChannels {
+  'mt::cm-table-items': [request: number, context: TableMenuContext | null]
   'mt::cmd-add-folder': []
   'mt::project-renderer-ready': []
   'mt::forget-document': [tabId: string]
@@ -212,6 +218,8 @@ export interface IpcMainEventChannels extends StateIpcMainEvents {
   'mt::toggle-read-only': []
   'language-changed': [language: string]
   'mt::about-dialog': []
+  'mt::cm-table-request': [request: number]
+  'mt::cm-table-action': [request: number, id: string | null]
   'mt::cm-copy-as-html': []
   'mt::cm-copy-as-rich': []
   'mt::cm-insert-paragraph': [direction: 'before' | 'after']

@@ -28,6 +28,7 @@ export const zhTW = {
         'Insert Column Left': '在左邊插入欄',
         'Insert Column Right': '在右邊插入欄',
         'Remove Column': '刪除所在欄',
+        'Clear Cell Contents': '清除儲存格內容',
         // quickInsert
         'Paragraph': '一般段落',
         'Horizontal Line': '水平分隔線',

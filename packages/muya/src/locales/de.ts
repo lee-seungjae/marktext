@@ -28,6 +28,7 @@ export const de = {
         'Insert Column Left': 'Spalte links einfügen',
         'Insert Column Right': 'Spalte rechts einfügen',
         'Remove Column': 'Spalte entfernen',
+        'Clear Cell Contents': 'Zellinhalte löschen',
         // quickInsert
         'Paragraph': 'Absatz',
         'Horizontal Line': 'Horizontale Linie',

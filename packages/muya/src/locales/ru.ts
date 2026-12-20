@@ -28,6 +28,7 @@ export const ru = {
         'Insert Column Left': 'Вставить столбец слева',
         'Insert Column Right': 'Вставить столбец справа',
         'Remove Column': 'Удалить столбец',
+        'Clear Cell Contents': 'Очистить содержимое ячеек',
         // quickInsert
         'Paragraph': 'Абзац',
         'Horizontal Line': 'Горизонтальная линия',

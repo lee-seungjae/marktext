@@ -28,6 +28,7 @@ export const tr = {
         'Insert Column Left': 'Sola Sütun Ekle',
         'Insert Column Right': 'Sağa Sütun Ekle',
         'Remove Column': 'Sütunu Kaldır',
+        'Clear Cell Contents': 'Hücre içeriğini temizle',
         // quickInsert
         'Paragraph': 'Paragraf',
         'Horizontal Line': 'Yatay Çizgi',

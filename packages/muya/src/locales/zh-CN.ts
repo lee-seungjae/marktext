@@ -28,6 +28,7 @@ export const zhCN = {
         'Insert Column Left': '在左边插入列',
         'Insert Column Right': '在右边插入列',
         'Remove Column': '删除所在列',
+        'Clear Cell Contents': '清空单元格内容',
         // quickInsert
         'Paragraph': '普通段落',
         'Horizontal Line': '水平分割线',

@@ -24,6 +24,7 @@ export const it = {
         'Insert Column Left': 'Inserisci colonna a sinistra',
         'Insert Column Right': 'Inserisci colonna a destra',
         'Remove Column': 'Rimuovi colonna',
+        'Clear Cell Contents': 'Cancella contenuto celle',
         // quickInsert
         'Paragraph': 'Paragrafo',
         'Horizontal Line': 'Linea orizzontale',

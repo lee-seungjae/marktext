@@ -7,6 +7,7 @@ export { de, en, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zhCN, zhTW } from './lo
 export { Muya } from './muya';
 export type { IMatch, IReplaceOption, ISearchOption } from './search/types';
 export type { IIndexCursor } from './selection/offsetCursor';
+export type { ITableEditCommand } from './selection/tableEdit';
 export { SelectionDirection, SelectionType } from './selection/types';
 export type {
     IImageSelection,

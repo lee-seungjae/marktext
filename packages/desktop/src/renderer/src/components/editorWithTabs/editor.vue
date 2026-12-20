@@ -152,6 +152,7 @@ import {
   pruneSourceHistory
 } from '../../services/documentMode'
 import { popupContextMenu } from '../../contextMenu/popupMenu'
+import { registerTableContextMenu } from '../../contextMenu/table'
 import { useEditorStore } from '@/store/editor'
 import { imageAssetDirectory } from '@shared/imageAssets'
 import { storeToRefs } from 'pinia'
@@ -234,6 +235,7 @@ const focus = computed(() => focusPreference.value && !currentFile.value?.readOn
 let loadingContent = false
 let releaseViewState: (() => void) | undefined
 let renderedDocumentId: string | null = null
+let releaseTableMenu: (() => void) | undefined
 let renderedMarkdown = ''
 const readingSelectionChanged = () => {
   if (!currentFile.value?.readOnly || !editor.value) return
@@ -1732,6 +1734,10 @@ onMounted(() => {
   const muya = markRaw(new Muya(ele, options))
   muya.init({ focus: editorStore.TAKE_OPEN_INTENT(currentFile.value?.pathname) !== false })
   editor.value = muya
+  releaseTableMenu = registerTableContextMenu(muya, () =>
+    sourceCode.value || currentFile.value?.readOnly || currentFile.value?.id !== renderedDocumentId
+      ? null : renderedDocumentId
+  )
   muya.on('image-drop-error', () => {
     void notice.notify({ title: t('editor.imageDrop.failed'), type: 'error' })
   })
@@ -1980,6 +1986,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  releaseTableMenu?.()
   releaseViewState?.()
   registerDocumentView(null)
   document.removeEventListener('selectionchange', readingSelectionChanged)

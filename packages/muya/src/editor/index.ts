@@ -450,15 +450,32 @@ export class Editor {
             // Chromium can delete selected text and detach intervening blocks
             // before composition ends, even when the user cancels the IME.
             this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision };
-            // A table can begin with hidden source for a rendered <br>.
-            // Chromium never finishes composition inside that hidden span.
-            const native = document.getSelection();
-            const start = native?.getRangeAt(0).startContainer;
-            if (start?.parentElement?.closest(`.${CLASS_NAMES.MU_HIDE}`))
-                native?.collapseToEnd();
-            else
-                native?.collapseToStart();
+            this._placeCompositionCaret();
         }
+    }
+
+    private _placeCompositionCaret() {
+        const native = document.getSelection();
+        if (!native?.rangeCount)
+            return;
+        // Chromium may never send compositionend in hidden source or at a
+        // content boundary after an image. Use text in an endpoint block
+        // because only those blocks are restored when composition ends.
+        const { startContainer, endContainer } = native.getRangeAt(0);
+        const hidden = (node: Node) => node.parentElement?.closest(`.${CLASS_NAMES.MU_HIDE}`);
+        const useEnd = hidden(startContainer);
+        const target = useEnd ? endContainer : startContainer;
+        if (hidden(target) || target === findContentDOM(target)) {
+            const text = findContentDOM(target)?.querySelector('.mu-plain-text')?.firstChild;
+            if (text instanceof Text && text.length && !hidden(text)) {
+                native.collapse(text, text.length);
+                return;
+            }
+        }
+        if (useEnd)
+            native.collapseToEnd();
+        else
+            native.collapseToStart();
     }
 
     private _dispatchEvents() {

@@ -27,3 +27,41 @@ for (const key of ['Enter', 'Shift+Enter', 'Backspace', 'Delete']) {
     }
   })
 }
+
+for (const boundary of ['hidden tags', 'trailing image']) {
+  test('IME cancellation restores a backward selection at ' + boundary, async() => {
+    const source = boundary === 'hidden tags'
+      ? '9) <u>사아</u>\n   - 자차\n   - <u>거너</u>\n'
+      : '9) 가나 ![sample](missing.png)\n   - [x] 다라\n   - 커터\n'
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await paragraphs.nth(1).click()
+      // Dragging upward can land on hidden source or the parent span after an image.
+      await paragraphs.evaluateAll(([first, , last], boundary) => {
+        const selection = window.getSelection()!
+        if (boundary === 'hidden tags') {
+          selection.setBaseAndExtent(last.querySelector('.mu-hide')!.firstChild!, 3,
+            first.querySelector('.mu-hide')!.firstChild!, 0)
+        } else {
+          selection.setBaseAndExtent(last.querySelector('.mu-plain-text')!.firstChild!, 0,
+            first, first.childNodes.length)
+        }
+      }, boundary)
+      const session = await page.context().newCDPSession(page)
+      await session.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
+      await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+      await session.detach()
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain(
+        boundary === 'hidden tags' ? '자차' : '다라'
+      )
+      await page.keyboard.press('x')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toContain(
+        boundary === 'hidden tags' ? 'x거너' : '![sample](missing.png)x커터'
+      )
+    } finally {
+      await app.close()
+    }
+  })
+}

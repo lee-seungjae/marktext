@@ -632,6 +632,10 @@ export class Editor {
                 block.inputHandler(event);
                 break;
             case 'keydown':
+                // A table selection can resume in a cell that never received
+                // compositionstart. The IME still owns this keystroke.
+                if (event instanceof KeyboardEvent && event.isComposing)
+                    return;
                 block.keydownHandler(event);
                 break;
             case 'keyup':

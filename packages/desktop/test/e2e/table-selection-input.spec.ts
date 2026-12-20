@@ -387,3 +387,26 @@ test('IME replaces a backward range starting at a hidden table break only on com
     await app.close()
   }
 })
+
+test('IME Enter after Shift+Up commits at the original cell without moving rows', async() => {
+  const { app, page, filePath } = await launchWithMarkdown(markdown + '\ntail\n')
+  try {
+    const cells = page.locator('.mu-table-cell-content')
+    await cells.nth(2).click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Shift+ArrowUp')
+    await expect(page.locator('.mu-table-cell-selected')).toHaveCount(2)
+    const session = await page.context().newCDPSession(page)
+    await session.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
+    await page.keyboard.press('Enter')
+    await session.send('Input.insertText', { text: '한' })
+    await session.detach()
+    await page.keyboard.press('x')
+    await expect(cells).toHaveText(['alpha', 'bravo', 'charlie한x', 'delta'])
+    await expect(page.locator('.mu-paragraph-content')).toHaveText(['tail'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toContain('charlie한x')
+  } finally {
+    await app.close()
+  }
+})

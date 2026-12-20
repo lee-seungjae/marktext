@@ -695,3 +695,26 @@ for (const marker of ['- ', '- [ ] ', '1. ']) {
     }
   })
 }
+
+test('a space after Shift+Enter keeps Delete and Enter on the correct list item', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- \n- abc\n')
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  try {
+    const items = page.locator('.mu-container li')
+    await page.locator('.mu-paragraph-content').first().click()
+    await page.keyboard.press('Shift+Enter')
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Delete')
+    await expect(items).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('x')
+    await expect(items).toHaveCount(2)
+    await expect(items.last()).toHaveText('xabc')
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('- &nbsp;  \n  &nbsp;\n- xabc\n')
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})

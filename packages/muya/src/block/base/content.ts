@@ -849,7 +849,11 @@ class Content extends TreeNode {
                 needRender = collapsed.needRender || needRender;
             }
 
-            text = lineBreakAutoPair(event, text, start, end, oldStart, this.text);
+            // Chromium can replace the trailing newline with a space. The
+            // repaired model needs matching DOM offsets before the next key.
+            const repaired = lineBreakAutoPair(event, text, start, end, oldStart, this.text);
+            needRender ||= repaired !== text;
+            text = repaired;
         }
 
         return { text, needRender };

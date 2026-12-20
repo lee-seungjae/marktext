@@ -51,3 +51,31 @@ test('moves a text selection in the desktop editor and saves the same result', a
     await app.close()
   }
 })
+
+test('dragging a selection spanning the language and code cannot move native DOM fragments', async() => {
+  const { app, page } = await launchWithMarkdown('before\n\n```js\n     x();\n```\n\nafter\n')
+  try {
+    const body = page.locator('.mu-codeblock-content')
+    const lang = page.locator('.mu-language-input')
+    const target = page.locator('.mu-paragraph-content').last()
+    const drag = async(from: typeof body, to: typeof body) => {
+      const a = await from.boundingBox()
+      const b = await to.boundingBox()
+      if (!a || !b) throw new Error('Missing drag endpoints')
+      await page.mouse.move(a.x + 5, a.y + a.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(b.x + 29, b.y + b.height / 2, { steps: 8 })
+      await page.mouse.up()
+    }
+    await body.click()
+    await page.keyboard.press('Home')
+    await drag(body, lang)
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('\n')
+    await drag(lang, target)
+    await expect(body).toHaveCount(1)
+    await expect(lang).toHaveText('js')
+    await expect(target).toHaveText('after')
+  } finally {
+    await app.close()
+  }
+})

@@ -203,8 +203,14 @@ export class TextDrag {
         });
         attach(domNode, 'dragstart', (event) => {
             // Native text drops bypass transactions and may also scroll the editor.
-            if (findContentDOM(event.target as Node))
+            // A multi-block drag starts at the common ancestor (e.g. PRE),
+            // outside either leaf. Only model-backed moves are supported.
+            const target = event.target as Node;
+            const selection = doc.getSelection();
+            if (findContentDOM(target) || (selection && !selection.isCollapsed
+                && target.contains(selection.anchorNode) && target.contains(selection.focusNode))) {
                 event.preventDefault();
+            }
         });
         eventCenter.on('read-only-changed', this._readOnlyChanged);
         eventCenter.on('json-change', this._jsonChanged);

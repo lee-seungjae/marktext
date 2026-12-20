@@ -1,4 +1,4 @@
-name: Verify nested list editing
+name: Desktop Build & Test
 on:
   workflow_dispatch:
 concurrency:

@@ -290,3 +290,32 @@ for (const [index, key, move] of [
     }
   })
 }
+
+test('Enter over selected cells cannot insert an untracked paragraph above a nested table', async() => {
+  const { app, page } = await launchWithMarkdown('- one\n  ' + markdown.trimEnd().replaceAll('\n', '\n  ') + '\n- two\n')
+  try {
+    const cells = page.locator('.mu-table-cell-content')
+    const selected = page.locator('.mu-table-cell-selected')
+    for (const method of ['mouse', 'keyboard']) {
+      if (method === 'mouse') await cells.first().dragTo(cells.last(), { steps: 12 })
+      else {
+        await cells.first().click()
+        await page.keyboard.press('Shift+ArrowDown')
+      }
+      const count = method === 'mouse' ? 4 : 2
+      await expect(selected).toHaveCount(count)
+      const before = await page.locator('.mu-container').innerText()
+      for (const key of ['Enter', 'Shift+Enter']) {
+        await page.keyboard.press(key)
+        await expect(selected).toHaveCount(count)
+        expect(await page.locator('.mu-container').innerText()).toBe(before)
+        await expect(page.locator('.mu-paragraph-content')).toHaveText(['one', 'two'])
+      }
+      await page.keyboard.press('Escape')
+    }
+    await page.keyboard.press('x')
+    await expect(cells.first()).toHaveText('xalpha')
+  } finally {
+    await app.close()
+  }
+})

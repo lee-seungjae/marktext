@@ -458,6 +458,13 @@ export class Editor {
             }
             if (this._muya.isReadOnly || this._isComposing)
                 return;
+            // A frozen rectangle has no text caret. Chromium otherwise
+            // inserts a paragraph at the editor root, outside the model.
+            if (event instanceof InputEvent && this.selection.table.hasSelection
+                && (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak')) {
+                event.preventDefault();
+                return;
+            }
             if (event instanceof InputEvent && event.inputType === 'insertText') {
                 if (this.selection.table.hasSelection && event.cancelable) {
                     event.preventDefault();

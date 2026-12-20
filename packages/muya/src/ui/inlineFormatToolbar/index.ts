@@ -317,6 +317,7 @@ export class InlineFormatToolbar extends BaseFloat {
                     title: [i18n.t(icon.tooltip), getShortcutHint(this.options, icon.type, icon.shortcut)].filter(Boolean).join('\n'),
                 },
                 on: {
+                    mousedown: event => this._keepSelection(event),
                     click: event => this._selectItem(event, icon),
                 },
             },

@@ -319,3 +319,20 @@ test('Enter over selected cells cannot insert an untracked paragraph above a nes
     await app.close()
   }
 })
+
+test('dragging off a format button keeps the selected cell text editable', async() => {
+  const { app, page } = await launchWithMarkdown('before\n\n' + markdown + '\nafter\n')
+  try {
+    const cells = page.locator('.mu-table-cell-content')
+    await cells.last().click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Shift+Home')
+    await expect(page.locator('.mu-format-picker-container')).toHaveCSS('opacity', '1')
+    await page.locator('.mu-format-picker .item.strong').dragTo(page.locator('.mu-paragraph-content').last(), { steps: 10 })
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('delta')
+    await page.keyboard.type('xy')
+    await expect(cells).toHaveText(['alpha', 'bravo', 'charlie', 'xy'])
+  } finally {
+    await app.close()
+  }
+})

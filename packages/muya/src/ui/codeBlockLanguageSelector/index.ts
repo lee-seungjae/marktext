@@ -111,8 +111,13 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
 
         // Self-hide when the caret leaves the picker's target block (#4654).
         eventCenter.on('selection-change', ({ selection }) => {
-            if (this.status && (selection?.kind !== SelectionType.TEXT || selection.context.anchorBlock !== this._block))
+            // Shift+Down can leave the anchor in the picker while Enter
+            // already belongs to a cross-block selection.
+            if (this.status && (selection?.kind !== SelectionType.TEXT
+                || selection.context.anchorBlock !== this._block
+                || selection.context.focusBlock !== this._block)) {
                 this.hide();
+            }
         });
     }
 

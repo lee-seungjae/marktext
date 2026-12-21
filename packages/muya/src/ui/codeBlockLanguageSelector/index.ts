@@ -88,6 +88,13 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
                 return;
 
             const { text, domNode } = block;
+            // The suffix after the caret is the future code body. A fuzzy
+            // match on that text would consume Enter before paragraph splitting.
+            if (this.muya.options.githubFormatting && block.blockName === 'paragraph.content'
+                && block.getCursor()?.start.offset !== text.length) {
+                this.hide();
+                return;
+            }
             let lang = '';
             if (block.blockName === 'paragraph.content')
                 lang = typedFence(text).lang;
@@ -115,7 +122,9 @@ export class CodeBlockLanguageSelector extends BaseScrollFloat {
             // already belongs to a cross-block selection.
             if (this.status && (selection?.kind !== SelectionType.TEXT
                 || selection.context.anchorBlock !== this._block
-                || selection.context.focusBlock !== this._block)) {
+                || selection.context.focusBlock !== this._block
+                || (this.muya.options.githubFormatting && this._block?.blockName === 'paragraph.content'
+                    && this._block.getCursor()?.start.offset !== this._block.text.length))) {
                 this.hide();
             }
         });

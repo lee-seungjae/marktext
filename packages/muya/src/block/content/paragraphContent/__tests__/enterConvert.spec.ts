@@ -26,10 +26,10 @@ afterEach(() => {
         delete (window as Partial<Window>).MUYA_VERSION;
 });
 
-function bootMuya(markdown: string): Muya {
+function bootMuya(markdown: string, githubFormatting = false): Muya {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const muya = new Muya(host, { markdown } as ConstructorParameters<typeof Muya>[1]);
+    const muya = new Muya(host, { markdown, githubFormatting } as ConstructorParameters<typeof Muya>[1]);
     muya.init();
     bootedHosts.push(muya.domNode);
     return muya;
@@ -358,4 +358,26 @@ describe('enter on a tilde fence — converts to a fenced code-block', () => {
         const meta = (muya.getState()[0] as { meta: { fenceChar?: string } }).meta;
         expect(meta.fenceChar).toBe('`');
     });
+});
+
+it.each([
+    ['```', 'alpha bravo', ''],
+    ['~~~js', 'const x = 1', 'js'],
+    ['```', '한글 `code`', ''],
+])('keeps the text after %s as code when Enter splits a paragraph', (prefix, suffix, lang) => {
+    const muya = bootMuya('seed\n', true);
+    const content = contentByText(muya, 'seed');
+    content.text = prefix + suffix;
+    content.setCursor(prefix.length, prefix.length, true);
+    muya.flush();
+    muya.editor.history.cutoff();
+    content.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
+    muya.flush();
+    expect(muya.getState()).toMatchObject([{ name: 'code-block', text: suffix, meta: { lang } }]);
+    const caret = muya.editor.selection.getTextSelection()!.focus;
+    expect([caret.block.text, caret.offset]).toEqual([suffix, 0]);
+    muya.undo();
+    expect(muya.getState()).toMatchObject([{ name: 'paragraph', text: prefix + suffix }]);
+    muya.redo();
+    expect(muya.getState()).toMatchObject([{ name: 'code-block', text: suffix }]);
 });

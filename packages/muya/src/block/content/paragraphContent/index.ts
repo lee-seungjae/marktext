@@ -62,7 +62,7 @@ const TABLE_BLOCK_REG = /^\|.*?(\\*)\|.*?(\\*)\|/;
 
 type BlockConversion
     = | { kind: 'math' }
-        | { kind: 'code'; lang: string; fenceChar: '`' | '~' }
+        | { kind: 'code'; lang: string; body: string; fenceChar: '`' | '~' }
         | { kind: 'table' }
         | { kind: 'html'; tagName: string }
         | { kind: 'multiline-blockquote' }
@@ -73,6 +73,7 @@ function matchBlockConversion(
     texMathDollars: boolean,
     multilineBlockquote: boolean,
     githubAlerts: boolean,
+    split?: { start: number; end: number },
 ): BlockConversion | null {
     const alertType = githubAlerts ? matchGithubAlertMarker(text) : null;
     if (alertType)
@@ -87,9 +88,18 @@ function matchBlockConversion(
     if (texMathDollars && MATH_BLOCK_REG.test(text))
         return { kind: 'math' };
 
-    const fence = parseFenceLine(text);
-    if (fence)
-        return { kind: 'code', lang: firstWordOfInfo(fence.info), fenceChar: fence.fenceChar };
+    // Only the prefix before Enter describes the fence. Preserve the
+    // suffix as editable code, even if it would be invalid fence info.
+    const prefix = split ? text.slice(0, split.start) : text;
+    const fence = parseFenceLine(prefix);
+    if (fence && !(split && prefix.includes('\n'))) {
+        return {
+            kind: 'code',
+            lang: firstWordOfInfo(fence.info),
+            fenceChar: fence.fenceChar,
+            body: split ? text.slice(split.end) : '',
+        };
+    }
 
     const tableMatch = TABLE_BLOCK_REG.exec(text);
     if (tableMatch && isLengthEven(tableMatch[1]) && isLengthEven(tableMatch[2]))
@@ -313,10 +323,10 @@ class ParagraphContent extends Format {
             }
 
             case 'code': {
-                const { lang, fenceChar } = match;
+                const { lang, fenceChar, body } = match;
                 const diagramType = diagramTypeOfLang(lang, this.muya.options.githubFormatting);
                 if (diagramType) {
-                    const state = createDiagramState(diagramType);
+                    const state = createDiagramState(diagramType, body);
                     const diagramBlock = ScrollPage.loadBlock(state.name).create(
                         this.muya,
                         state,
@@ -334,7 +344,7 @@ class ParagraphContent extends Format {
                             type: 'fenced',
                             fenceChar,
                         },
-                        text: '',
+                        text: body,
                     };
                     const codeBlock = ScrollPage.loadBlock(state.name).create(
                         this.muya,
@@ -608,17 +618,18 @@ class ParagraphContent extends Format {
     }
 
     private _matchBlockConversion(event: KeyboardEvent): BlockConversion | null {
+        const cursor = this.getCursor();
         const conversion = matchBlockConversion(
             this.text,
             this.muya.options.texMathDollars,
             this.muya.options.multilineBlockquote,
             this.muya.options.githubAlerts,
+            this.muya.options.githubFormatting && cursor ? { start: cursor.start.offset, end: cursor.end.offset } : undefined,
         );
         if (conversion?.kind !== 'github-alert')
             return conversion;
 
         const container = this.parent?.parent;
-        const cursor = this.getCursor();
         if (event.shiftKey || event.isComposing || !(container instanceof BlockQuote)
             || !container.parent?.isScrollPage || container.meta?.style === 'fenced'
             || this.parent !== container.firstChild || !cursor?.isCollapsed

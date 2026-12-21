@@ -58,6 +58,18 @@ describe('watcher awaitWriteFinish (#3955)', () => {
     expect(optionsForLastWatch().awaitWriteFinish).toBeFalsy()
   })
 
+  it('skips .git before stat on Windows without suppressing explicitly opened files', () => {
+    const file = 'C:\\project\\sub\\.git\\notes.md'
+    watcher.watch(win as never, 'C:\\project', 'dir')
+    const ignoreTree = optionsForLastWatch().ignored as (path: string) => boolean
+    expect(ignoreTree('C:\\project\\.git')).toBe(true)
+    expect(ignoreTree(file)).toBe(true)
+    expect(ignoreTree('C:\\project\\.github')).toBe(false)
+    watcher.watch(win as never, file, 'file')
+    const ignoreFile = optionsForLastWatch().ignored as (path: string) => boolean
+    expect(ignoreFile(file)).toBe(false)
+  })
+
   it('keeps awaitWriteFinish for the file watcher (GH#1043)', () => {
     watcher.watch(win as never, '/project/note.md', 'file')
     expect(optionsForLastWatch().awaitWriteFinish).toEqual({

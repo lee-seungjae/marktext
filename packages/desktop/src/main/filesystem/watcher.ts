@@ -284,6 +284,8 @@ class Watcher {
 
     const watcher = chokidar.watch(watchPath, {
       ignored: (pathname: string, fileInfo?: { isDirectory: () => boolean }) => {
+        // Prune Git metadata before traversal, including in nested repositories.
+        if (type === 'dir' && /(?:^|[/\\])\.git(?:[/\\]|$)/.test(pathname)) return true
         if (!fileInfo) {
           return /(?:^|[/\\])(?:node_modules|(?:.+\.asar))/.test(pathname)
         }

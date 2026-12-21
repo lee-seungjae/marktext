@@ -64,6 +64,38 @@ describe('workspace-root view state', () => {
     expect(store.roots[0].tree.folders[0].isCollapsed).toBe(true)
     expect(store.restoringSession).toBe(false)
   })
+  it('keeps unrecorded folders closed across restart, including a second partial scan', () => {
+    const first = initialize()
+    addDirectory('/a/open')
+    first.SET_FOLDER_COLLAPSED(first.roots[0].tree.folders[0], false)
+    const state = first.CAPTURE_PROJECT_VIEW(workspace)
+    setActivePinia(createPinia())
+    const second = initialize()
+    second.RESTORE_PROJECT_VIEW(workspace, state)
+    addDirectory('/a/new')
+    expect(second.roots[0].tree.folders[0].isCollapsed).toBe(true)
+    const partial = second.CAPTURE_PROJECT_VIEW(workspace)
+    setActivePinia(createPinia())
+    const third = initialize()
+    third.RESTORE_PROJECT_VIEW(workspace, partial)
+    addDirectory('/a/open/child')
+    const folder = third.roots[0].tree.folders[0]
+    expect(folder.isCollapsed).toBe(false)
+    expect(folder.folders[0].isCollapsed).toBe(true)
+    third.SET_FOLDER_COLLAPSED(folder, true)
+    addDirectory('/a/open/another')
+    expect(folder.isCollapsed).toBe(true)
+    expect(third.CAPTURE_PROJECT_VIEW(workspace).roots[0].expandedPaths).toEqual([])
+  })
+
+  it('does not expand folders omitted by the old 2000-path limit', () => {
+    const store = initialize()
+    const paths = Array.from({ length: 2000 }, (_, index) => 'dir' + index)
+    store.RESTORE_PROJECT_VIEW(workspace, { roots: [{ rootId: 'a-id', collapsedPaths: paths }] })
+    addDirectory('/a/dir2000')
+    expect(store.roots[0].tree.folders[0].isCollapsed).toBe(true)
+  })
+
   it('matches a displayed alias through the native canonical root key', () => {
     const store = useProjectStore()
     store.APPLY_ROOTS({ revision: 1, reason: 'restore', roots: [{ key: '/a', pathname: '/alias-a', watchToken: 'alias', status: 'loading' }] })
@@ -97,7 +129,7 @@ describe('workspace-root view state', () => {
     })
     expect(store.CAPTURE_PROJECT_VIEW(workspace).roots).toEqual([
       { rootId: 'a-id', collapsedPaths: ['notes'] },
-      { rootId: 'b-id', collapsedPaths: [] }
+      { rootId: 'b-id', collapsedPaths: [], expandedPaths: [] }
     ])
     store.RESTORE_PROJECT_VIEW(workspace, { roots: [] })
     expect(store.roots[0].tree.folders[0].isCollapsed).toBe(true)

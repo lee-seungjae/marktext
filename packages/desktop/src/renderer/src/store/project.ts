@@ -60,7 +60,8 @@ const createProjectRoot = (pathname: string): ProjectTree | null => {
 
 export interface RootView extends ProjectRoot {
   tree: ProjectTree
-  collapsedPaths: Set<string>
+  expandedPaths: Set<string>
+  legacyCollapsedPaths?: Set<string>
   restoring: boolean
 }
 
@@ -195,10 +196,15 @@ export const useProjectStore = defineStore('project', () => {
         return existing
       }
       const previous = roots.value.find((item) => item.key === root.key)
-      const collapsedPaths = new Set(previous ? collectCollapsed(previous) : [])
       const tree = createProjectRoot(root.pathname)!
-      tree.isCollapsed = collapsedPaths.has('')
-      return { ...root, tree, collapsedPaths, restoring: !!previous }
+      tree.isCollapsed = previous?.tree.isCollapsed ?? false
+      return {
+        ...root,
+        tree,
+        expandedPaths: previous ? collectExpanded(previous) : new Set<string>(),
+        legacyCollapsedPaths: previous?.restoring ? previous.legacyCollapsedPaths : undefined,
+        restoring: !!previous
+      }
     })
     treeVersion.value++
     if (activeItem.value?.pathname && !FIND_ROOT(activeItem.value.pathname)) activeItem.value = {}
@@ -224,17 +230,24 @@ export const useProjectStore = defineStore('project', () => {
     if (snapshot.reason !== 'restore') scheduleWindowCheckpoint()
   }
 
-  function collectCollapsed(root: RootView): string[] {
-    const paths: string[] = []
+  function collectExpanded(root: RootView): Set<string> {
+    // Keep pending paths if a checkpoint interrupts the asynchronous directory scan.
+    const paths = new Set(root.restoring || root.status === 'unavailable' ? root.expandedPaths : [])
     visitFolders(root.tree, (folder) => {
-      if (folder.isCollapsed) paths.push(window.path.relative(root.pathname, folder.pathname))
+      if (folder !== root.tree && !folder.isCollapsed)
+        paths.add(window.path.relative(root.pathname, folder.pathname))
     })
-    return root.restoring || root.status === 'unavailable'
-      ? [...new Set([...root.collapsedPaths, ...paths])]
-      : paths
+    return paths
   }
 
-  const safeCollapsedPaths = (paths: string[]): string[] =>
+  function restoreChild(root: RootView, folder: TreeFolderNode): void {
+    const relative = window.path.relative(root.pathname, folder.pathname)
+    folder.isCollapsed = root.legacyCollapsedPaths
+      ? root.legacyCollapsedPaths.has(relative)
+      : !root.expandedPaths.has(relative)
+  }
+
+  const safeFolderPaths = (paths: string[]): string[] =>
     [
       ...new Set(
         paths.filter(
@@ -254,9 +267,13 @@ export const useProjectStore = defineStore('project', () => {
     return {
       roots: (workspace?.roots ?? []).map((descriptor) => {
         const root = roots.value.find(root => matchesWorkspaceRoot(root, descriptor))
+        // Wait for the full tree before converting an old snapshot to explicit expansions.
+        if (root?.legacyCollapsedPaths && (root.restoring || root.status === 'unavailable'))
+          return { rootId: descriptor.id, collapsedPaths: safeFolderPaths([...root.legacyCollapsedPaths]) }
         return {
           rootId: descriptor.id,
-          collapsedPaths: root ? safeCollapsedPaths(collectCollapsed(root)) : []
+          collapsedPaths: root?.tree.isCollapsed ? [''] : [],
+          expandedPaths: root ? safeFolderPaths([...collectExpanded(root)]) : []
         }
       })
     }
@@ -272,19 +289,16 @@ export const useProjectStore = defineStore('project', () => {
       const entry = descriptor
         ? state.roots.find((entry) => entry.rootId === descriptor.id)
         : undefined
-      if (!entry) {
-        visitFolders(root.tree, folder => { folder.isCollapsed = folder !== root.tree })
-        root.collapsedPaths = new Set(collectCollapsed(root))
-        root.restoring = false
-        continue
-      }
-      restoringSession.value = true
-      root.collapsedPaths = new Set(safeCollapsedPaths(entry.collapsedPaths))
-      root.restoring = true
+      if (entry) restoringSession.value = true
+      const collapsed = safeFolderPaths(entry?.collapsedPaths ?? [])
+      // Empty or capped legacy lists cannot distinguish unscanned folders from open ones.
+      root.legacyCollapsedPaths = entry && !entry.expandedPaths && collapsed.length > 0 &&
+        collapsed.length < STATE_LIMITS.collapsedPathsPerRoot ? new Set(collapsed) : undefined
+      root.expandedPaths = new Set(safeFolderPaths(entry?.expandedPaths ?? []))
+      root.restoring = !!entry && root.status !== 'ready'
+      root.tree.isCollapsed = collapsed.includes('')
       visitFolders(root.tree, (folder) => {
-        folder.isCollapsed = root.collapsedPaths.has(
-          window.path.relative(root.pathname, folder.pathname)
-        )
+        if (folder !== root.tree) restoreChild(root, folder)
       })
     }
     treeVersion.value++
@@ -365,9 +379,7 @@ export const useProjectStore = defineStore('project', () => {
       for (const part of parts) {
         const child = folder.folders.find((item) => item.name === part)
         if (!child) break
-        child.isCollapsed = root.collapsedPaths.has(
-          window.path.relative(root.pathname, child.pathname)
-        )
+        restoreChild(root, child)
         folder = child
       }
     }
@@ -384,9 +396,11 @@ export const useProjectStore = defineStore('project', () => {
     if (!pathname) return false
     const root = FIND_ROOT(pathname)
     if (!root) return false
-    const expanded = expandAncestors(root.tree, TREE_PATH(pathname)) !== null
-    if (expanded) scheduleWindowCheckpoint()
-    return expanded
+    const chain = expandAncestors(root.tree, TREE_PATH(pathname))
+    if (!chain) return false
+    for (const folder of chain) rememberFold(root, folder, false)
+    scheduleWindowCheckpoint()
+    return true
   }
 
   function REVEAL_FILE_IN_SIDE_BAR(pathname?: string | null): void {
@@ -433,14 +447,20 @@ export const useProjectStore = defineStore('project', () => {
     else CLEAR_NAME_INPUT_STATE()
   }
 
+  function rememberFold(root: RootView, folder: TreeFolderNode, collapsed: boolean): void {
+    const relative = window.path.relative(root.pathname, folder.pathname)
+    if (root.legacyCollapsedPaths) {
+      if (collapsed) root.legacyCollapsedPaths.add(relative)
+      else root.legacyCollapsedPaths.delete(relative)
+    }
+    if (collapsed) root.expandedPaths.delete(relative)
+    else if (relative) root.expandedPaths.add(relative)
+  }
+
   function SET_FOLDER_COLLAPSED(folder: TreeFolderNode, isCollapsed: boolean): void {
     folder.isCollapsed = isCollapsed
     const root = FIND_ROOT(folder.pathname)
-    if (root) {
-      const relative = window.path.relative(root.pathname, folder.pathname)
-      root.collapsedPaths.delete(relative)
-      if (isCollapsed) root.collapsedPaths.add(relative)
-    }
+    if (root) rememberFold(root, folder, isCollapsed)
     scheduleWindowCheckpoint()
   }
 

@@ -462,6 +462,7 @@ test('layout, native geometry and source reading selection survive a full restar
 test('workspace folds are applied again as folders are rebuilt after restart', async() => {
   const directory = mkdtempSync(join(tmpdir(), 'mt-session-tree-'))
   const folder = join(directory, 'workspace')
+  mkdirSync(join(folder, 'open'), { recursive: true })
   mkdirSync(join(folder, 'notes'), { recursive: true })
   writeFileSync(join(folder, 'notes', 'child.md'), 'Child')
   let running: ElectronApplication | null = null
@@ -499,7 +500,9 @@ test('workspace folds are applied again as folders are rebuilt after restart', a
         }
         const project = root.__vue_app__.config.globalProperties.$pinia._s.get('project')!
         const folder = project.roots[0]?.tree.folders.find((folder) => folder.name === 'notes')
-        if (!folder) return false
+        const open = project.roots[0]?.tree.folders.find((folder) => folder.name === 'open')
+        if (!folder || !open) return false
+        project.SET_FOLDER_COLLAPSED(open, false)
         project.SET_FOLDER_COLLAPSED(folder, true)
         const layout = root.__vue_app__.config.globalProperties.$pinia._s.get(
           'layout'
@@ -513,11 +516,12 @@ test('workspace folds are applied again as folders are rebuilt after restart', a
       .poll(
         () =>
           JSON.parse(readFileSync(statePath, 'utf8')).session.windows[0].projectView.roots[0]
-            ?.collapsedPaths
+            ?.expandedPaths
       )
-      .toContain('notes')
+      .toContain('open')
     await stop(first.app)
     running = null
+    mkdirSync(join(folder, 'unseen'))
     const restored = await launchElectron([], {
       userDataDir: directory,
       suppressErrorDialog: true
@@ -546,10 +550,10 @@ test('workspace folds are applied again as folders are rebuilt after restart', a
           }
           return root.__vue_app__.config.globalProperties.$pinia._s
             .get('project')
-            ?.roots[0]?.tree.folders.find((folder) => folder.name === 'notes')?.isCollapsed
+            ?.roots[0]?.tree.folders.map((folder) => [folder.name, folder.isCollapsed])
         })
       )
-      .toBe(true)
+      .toEqual([['notes', true], ['open', false], ['unseen', true]])
     await expect(restored.page.locator('.opened-files-list')).toBeHidden()
     await expectNoRendererErrors(restored.app)
   } finally {

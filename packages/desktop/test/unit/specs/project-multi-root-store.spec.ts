@@ -111,7 +111,9 @@ describe('multi-root renderer state (#2222)', () => {
     store.APPLY_ROOTS(snapshot(2, [root('/a')], 'status'))
     expect(store.roots[0].tree.isCollapsed).toBe(true)
     expect(store.roots[0].tree.folders.map((folder) => folder.isCollapsed)).toEqual([true, false])
-    expect(store.CAPTURE_PROJECT_VIEW(workspace('/a')).roots[0].collapsedPaths).toEqual(['', 'closed'])
+    expect(store.CAPTURE_PROJECT_VIEW(workspace('/a')).roots[0]).toEqual({
+      rootId: '/a', collapsedPaths: [''], expandedPaths: ['open']
+    })
   })
 
   it('labels same-name roots distinctly and keeps unavailable-root fold data', () => {

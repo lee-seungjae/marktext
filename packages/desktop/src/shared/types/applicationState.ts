@@ -73,6 +73,8 @@ export interface RootViewState {
   rootId: RootId
   // Relative to this root; an empty string identifies the root itself.
   collapsedPaths: string[]
+  // New snapshots record open descendants explicitly. Only the root uses collapsedPaths.
+  expandedPaths?: string[]
 }
 
 /** Folding state for roots that still belong to the current workspace. */

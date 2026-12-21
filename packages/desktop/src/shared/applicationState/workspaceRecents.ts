@@ -109,6 +109,13 @@ export const rememberWindowContext = (
   const active = snapshot.documents.find((document) => document.id === snapshot.activeDocumentId)
   const activeKey = active?.resource.kind === 'file' ? active.resource.location.key : null
   const rootIds = new Set(snapshot.workspace.roots.map((root) => root.id))
+  const boundedPaths = (paths: string[]): string[] =>
+    [...new Set(paths)]
+      .filter(
+        (path) =>
+          !/^(?:[/\\]|[a-zA-Z]:[/\\])/.test(path) && !path.split(/[/\\]/).includes('..')
+      )
+      .slice(0, maxPaths)
   const entry: WorkspaceRecentState = {
     workspace: structuredClone(snapshot.workspace),
     sourceWindowId: snapshot.id,
@@ -123,12 +130,8 @@ export const rememberWindowContext = (
         .filter((root) => rootIds.has(root.rootId))
         .map((root) => ({
           rootId: root.rootId,
-          collapsedPaths: [...new Set(root.collapsedPaths)]
-            .filter(
-              (path) =>
-                !/^(?:[/\\]|[a-zA-Z]:[/\\])/.test(path) && !path.split(/[/\\]/).includes('..')
-            )
-            .slice(0, maxPaths)
+          collapsedPaths: boundedPaths(root.collapsedPaths),
+          ...(root.expandedPaths && { expandedPaths: boundedPaths(root.expandedPaths) })
         }))
     }
   }

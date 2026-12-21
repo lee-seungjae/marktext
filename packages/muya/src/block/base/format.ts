@@ -1603,16 +1603,20 @@ class Format extends Content {
     override deleteHandler(event: KeyboardEvent): void {
         const { start, end } = this.getCursor()!;
         const { text } = this;
-        // Native Delete can detach the entire editable span when an
-        // image is the only child of a paragraph or table cell.
-        if (!start.offset && !end.offset
-            && (this.blockName === 'paragraph.content' || this.blockName === 'table.cell.content')) {
-            const wrapper = this.domNode?.querySelector<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
-            const image = wrapper && getImageInfo(wrapper);
-            if (image && image.token.range.start === 0 && image.token.range.end === text.length) {
-                event.preventDefault();
-                this.deleteImage(image);
-                return;
+        // Chromium can skip a trailing image on word deletion and merge
+        // the next block into the DOM without removing it from the model.
+        if (start.offset === end.offset && start.offset < text.length
+            && (this.muya.options.githubFormatting || (!start.offset
+                && (this.blockName === 'paragraph.content' || this.blockName === 'table.cell.content')))) {
+            const images = this.domNode?.querySelectorAll<HTMLElement>(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
+            const wrapper = images?.length ? images[images.length - 1] : null;
+            if (wrapper && wrapper.dataset.raw === text.slice(start.offset)) {
+                const image = getImageInfo(wrapper);
+                if (image.token.range.start === start.offset) {
+                    event.preventDefault();
+                    this.deleteImage(image);
+                    return;
+                }
             }
         }
         // Let input handler to handle this case.

@@ -358,7 +358,7 @@ function lineBreakAutoPair(
 class Content extends TreeNode {
     private _text: string;
     protected isComposed: boolean;
-    private _compositionAnchor: Nullable<Text> = null;
+    private _compositionAnchor: Nullable<{ node: Text; offset: number }> = null;
     private _compositionLineEnd: Nullable<Element> = null;
 
     static override blockName = 'content';
@@ -741,27 +741,30 @@ class Content extends TreeNode {
     private _seedCompositionAnchor() {
         const { domNode } = this;
         const cursor = this.getCursor();
-        const afterImage = domNode?.lastChild instanceof Element
-            && domNode.lastChild.classList.contains(CLASS_NAMES.MU_INLINE_IMAGE);
-        if (
-            domNode == null
-            || cursor == null
-            || cursor.start.offset !== cursor.end.offset
-            || cursor.start.offset !== this.text.length
-            || (!this.text.endsWith('\n') && !afterImage)
-        ) {
+        if (!domNode || !cursor || cursor.start.offset !== cursor.end.offset)
             return;
-        }
+
+        // The native caret can sit between an image and the next text span.
+        // Seeding at the block end in that case would move the committed text.
+        const selection = document.getSelection();
+        const atEnd = cursor.start.offset === this.text.length;
+        const previous = atEnd
+            ? domNode.lastChild
+            : (selection?.anchorNode === domNode ? domNode.childNodes[selection.anchorOffset - 1] : null);
+        const afterImage = previous instanceof Element && previous.classList.contains(CLASS_NAMES.MU_INLINE_IMAGE);
+        if (!afterImage && !(atEnd && this.text.endsWith('\n')))
+            return;
 
         const anchor = document.createTextNode(COMPOSITION_ANCHOR);
         // Ahead of a code block's trailing line break: past it, the composition
         // would start a line below the caret.
-        domNode.insertBefore(anchor, domNode.querySelector(`:scope > .${CLASS_NAMES.MU_TRAILING_BREAK}`));
-        this._compositionAnchor = anchor;
+        const next = afterImage ? previous.nextSibling : domNode.querySelector(`:scope > .${CLASS_NAMES.MU_TRAILING_BREAK}`);
+        domNode.insertBefore(anchor, next);
+        this._compositionAnchor = { node: anchor, offset: cursor.start.offset };
 
         // Remove the artificial newline layout while the anchor supplies a real following node,
         // or composition appears one line below the caret.
-        const lineEnd = domNode.querySelector(`.${CLASS_NAMES.MU_LINE_END}`);
+        const lineEnd = atEnd ? domNode.querySelector(`.${CLASS_NAMES.MU_LINE_END}`) : null;
         if (lineEnd != null) {
             lineEnd.classList.remove(CLASS_NAMES.MU_LINE_END);
             this._compositionLineEnd = lineEnd;
@@ -772,7 +775,6 @@ class Content extends TreeNode {
         const range = document.createRange();
         range.setStart(anchor, afterImage ? anchor.length : 0);
         range.collapse(true);
-        const selection = document.getSelection();
         selection?.removeAllRanges();
         selection?.addRange(range);
     }
@@ -783,14 +785,15 @@ class Content extends TreeNode {
      * reads an anchor-free block.
      */
     private _consumeCompositionAnchor() {
-        const anchor = this._compositionAnchor;
+        const seeded = this._compositionAnchor;
         const lineEnd = this._compositionLineEnd;
         this._compositionAnchor = null;
         this._compositionLineEnd = null;
         lineEnd?.classList.add(CLASS_NAMES.MU_LINE_END);
-        if (anchor == null)
+        if (seeded == null)
             return;
 
+        const { node: anchor, offset } = seeded;
         const selection = document.getSelection();
         const text = anchor.textContent ?? '';
         // Capture the caret before touching the node: assigning `textContent`
@@ -801,10 +804,10 @@ class Content extends TreeNode {
         const stripped = text.split(COMPOSITION_ANCHOR).join('');
 
         if (stripped === '') {
-            // Cancelled composition removes its anchor; restore the caret to the original block end.
+            // Restore the original insertion point on cancellation.
             anchor.parentNode?.removeChild(anchor);
             if (caretOffset != null)
-                this.setCursor(this.text.length, this.text.length);
+                this.setCursor(offset, offset);
 
             return;
         }

@@ -65,3 +65,32 @@ for (const boundary of ['hidden tags', 'trailing image']) {
     }
   })
 }
+
+for (const cancel of [false, true]) {
+  test(`IME ${cancel ? 'cancel' : 'commit'} between an image and trailing text preserves the caret`, async() => {
+    const image = 'ab ![img](missing.png)'
+    const { app, page, filePath } = await launchWithMarkdown(image + ' cd\n\nnext\n')
+    try {
+      const first = page.locator('.mu-paragraph-content').first()
+      await first.click({ position: { x: 2, y: 5 } })
+      await page.keyboard.press('Home')
+      for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+      const session = await page.context().newCDPSession(page)
+      await session.send('Input.imeSetComposition', { text: 'ㅎ', selectionStart: 1, selectionEnd: 1 })
+      if (cancel) {
+        await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+      } else {
+        await session.send('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 })
+        await session.send('Input.insertText', { text: '한' })
+      }
+      await session.detach()
+      await page.keyboard.press('x')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(
+        image + (cancel ? 'x' : '한x') + ' cd\n\nnext\n'
+      )
+    } finally {
+      await app.close()
+    }
+  })
+}

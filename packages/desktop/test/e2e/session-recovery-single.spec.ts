@@ -265,24 +265,20 @@ test('Save As writes the captured version while newer typing remains recoverable
       .poll(() => (existsSync(destination) ? readFileSync(destination, 'utf8').trim() : ''))
       .toBe('Saved version')
     const statePath = join(directory, 'state', 'application-state.json')
-    await expect
-      .poll(
-        () =>
-          JSON.parse(readFileSync(statePath, 'utf8')).session.windows[0]?.documents[0]?.content.kind
+    // The untitled draft is already in recovery. Save As can retire its record
+    // before the checkpoint for newer typing publishes the replacement.
+    await expect(async() => {
+      const state = JSON.parse(readFileSync(statePath, 'utf8'))
+      const window = state.session.windows[0]
+      const document = window.documents[0]
+      expect(document.resource.location.path).toBe(destination)
+      expect(document.content.kind).toBe('recovery')
+      const record = JSON.parse(
+        readFileSync(join(directory, 'recovery', window.id, `${document.id}.json`), 'utf8')
       )
-      .toBe('recovery')
+      expect(record.markdown.trim()).toBe('Newer typing')
+    }).toPass({ timeout: 5000 })
     await expect(editor).toContainText('Newer typing')
-    const state = JSON.parse(readFileSync(statePath, 'utf8'))
-    const window = state.session.windows[0]
-    const document = window.documents[0]
-    await expect
-      .poll(() =>
-        JSON.parse(
-          readFileSync(join(directory, 'recovery', window.id, `${document.id}.json`), 'utf8')
-        ).markdown.trim()
-      )
-      .toBe('Newer typing')
-    expect(document.resource.location.path).toBe(destination)
     await expectNoRendererErrors(app)
   } finally {
     await stop(app)

@@ -94,3 +94,25 @@ for (const cancel of [false, true]) {
     }
   })
 }
+
+for (const [key, label] of [['ArrowRight', '**bold**'], ['ArrowDown', '~~strike~~']]) {
+  test(`IME survives ${key} leaving a formatted paragraph during composition`, async() => {
+    const { app, page, filePath } = await launchWithMarkdown(`ab ${label}\n\nnext\n`)
+    try {
+      await page.locator('.mu-paragraph-content').first().click()
+      await page.keyboard.press('End')
+      const session = await page.context().newCDPSession(page)
+      await session.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
+      await page.keyboard.press(key)
+      await session.send('Input.insertText', { text: '한' })
+      await session.detach()
+      await page.keyboard.press('x')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(
+        `ab ${label}한x\n\nnext\n`
+      )
+    } finally {
+      await app.close()
+    }
+  })
+}

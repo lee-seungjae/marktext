@@ -435,8 +435,9 @@ class Format extends Content {
 
     override blurHandler() {
         super.blurHandler();
-        const needRender = this.checkNeedRender();
-        if (needRender)
+        // Moving into another block during IME must not replace the composing
+        // text node. Chromium needs it to finish composition in the original block.
+        if (!this.isComposed && this.checkNeedRender())
             this.update();
     }
 

@@ -92,3 +92,27 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'ca
     }
   })
 }
+
+for (const marker of ['-', '*']) {
+  test(`typing across the checkbox boundary keeps the new ${marker} item attached`, async() => {
+    const source = `- parent\n  ${marker} label\n  - [ ] task\n`
+    const { app, page, filePath } = await launchWithMarkdown(source)
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await expect(paragraphs).toHaveCount(3)
+      await paragraphs.nth(1).click()
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
+      await page.keyboard.press('Shift+ArrowRight')
+      await page.keyboard.press('x')
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('y')
+      await expect(paragraphs).toHaveText(['parent', 'labelx', 'y', 'task'])
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(
+        source.replace('label', `labelx\n  ${marker} y`)
+      )
+    } finally {
+      await app.close()
+    }
+  })
+}

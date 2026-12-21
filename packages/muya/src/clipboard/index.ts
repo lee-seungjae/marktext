@@ -169,9 +169,15 @@ class Clipboard {
                         return;
                 }
                 else {
-                    // Replacing a non-editable image can also detach the span.
+                    // Shift+Right can reach the next checkbox while both model
+                    // endpoints still resolve to the previous label. Native
+                    // replacement would then remove the list wrapper.
+                    const range = native.getRangeAt(0);
+                    const end = range.endContainer;
+                    const endsOnCheckbox = end instanceof Element && end.classList.contains(CLASS_NAMES.MU_TASK_LIST_ITEM);
                     const images = selection.anchor.block.domNode?.querySelectorAll(`.${CLASS_NAMES.MU_INLINE_IMAGE}`);
-                    if (!images?.length || !Array.from(images).some(image => native.getRangeAt(0).intersectsNode(image))) {
+                    const includesImage = images?.length && Array.from(images).some(image => range.intersectsNode(image));
+                    if (!endsOnCheckbox && !includesImage) {
                         return;
                     }
                 }

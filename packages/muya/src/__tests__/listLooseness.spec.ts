@@ -434,7 +434,6 @@ describe('compact lists in GitHub documents', () => {
         ['alpha', 3, 5, 'alp'],
         ['alpha', 0, 5, ''],
         ['alpha', 5, 0, ''],
-        ['&nbsp;', 0, 0, ''],
     ] as const)('enters the first child after selecting %s from %i to %i', (text, anchor, focus, remaining) => {
         const source = `- ${text}\n  - bravo\n- delta\n`;
         const muya = open(source);
@@ -1035,7 +1034,7 @@ describe('compact lists in GitHub documents', () => {
         ['- [x] 하나\n  - 둘\n', 2, '- [x] 하나\n  - &nbsp;\n  - 둘\n'],
         ['- [x] 하나\n', 0, '- [ ] \n- [x] 하나\n'],
         ['> - 하나\n>   - 둘\n', 2, '> - 하나\n>   - &nbsp;\n>   - 둘\n'],
-        ['- &nbsp;\n  - 둘\n', 0, '- &nbsp;\n  - &nbsp;\n  - 둘\n'],
+        ['- &nbsp;\n  - 둘\n', 0, '&nbsp;\n\n- 둘\n'],
     ] as const)('splits a list label in %s at %i without loosening it', (source, offset, expected) => {
         const muya = open(source);
         const label = muya.editor.scrollPage!.firstContentInDescendant()!;
@@ -1073,16 +1072,93 @@ describe('compact lists in GitHub documents', () => {
         expect(muya.getMarkdown(true)).toBe(expected);
     });
 
-    it('prepends an unchecked child under an empty checked parent', () => {
-        const source = '- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n';
+    it.each([
+        ['- alpha\n- \n- delta\n', 1, '- alpha\n\nx\n\n- delta\n'],
+        ['- alpha\n- &nbsp;\n  - bravo\n    - child\n  - charlie\n- delta\n', 1, '- alpha\n\nx\n\n- bravo\n  - child\n- charlie\n- delta\n'],
+        ['- [x] &nbsp;\n  - [ ] child\n  - [x] next\n- [ ] end\n', 0, 'x\n\n- [ ] child\n- [x] next\n- [ ] end\n'],
+        ['1. alpha\n2. &nbsp;\n   1. bravo\n3. delta\n', 1, '1. alpha\n\nx\n\n1. bravo\n2. delta\n'],
+        ['- alpha\n- &nbsp;\n  - [x] bravo\n- delta\n', 1, '- alpha\n\nx\n\n- [x] bravo\n- delta\n'],
+    ] as const)('splits the list on Enter and promotes children below a writable paragraph in %j', (source, index, expected) => {
         const muya = open(source);
-        const label = muya.editor.scrollPage!.firstContentInDescendant()!;
+        const label = parentAt(muya, [0, 'children', index]).firstContentInDescendant()!;
         label.setCursor(0, 0, true);
         label.enterHandler(new KeyboardEvent('keydown', { key: 'Enter' }));
         muya.flush();
-        const expected = '- [x] &nbsp;\n  - [ ] \n  - [ ] child\n  - [x] next\n- [ ] end\n';
+        const paragraph = muya.editor.selection.getTextSelection()!.focus.block;
+        expect(paragraph.parent?.parent?.blockName).toBe('scrollpage');
+        expect(paragraph.text).toBe('');
+        const split = muya.getMarkdown(true);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        expect(muya.getMarkdown(true)).toBe(split);
+        muya.editor.selection.getTextSelection()!.focus.block.text = 'x';
+        muya.flush();
         expect(muya.getMarkdown(true)).toBe(expected);
-        expect(new MarkdownToState(muya.options).generate(expected)).toEqual(muya.getState());
+        const reopened = new MarkdownToState(muya.options).generate(expected);
+        expect(new ExportMarkdown(muya.options).generate(reopened)).toBe(expected);
+    });
+
+    it.each([
+        ['- alpha\n- &nbsp;\n  - bravo\n- delta\n', '- alphax\n  - bravo\n- delta\n'],
+        ['- alpha\n  - one\n- &nbsp;\n  - two\n- delta\n', '- alphax\n  - one\n  - two\n- delta\n'],
+        ['1. - alpha\n2. \n3. - bravo\n', '1. - alphax\n2. - bravo\n'],
+        ['- [x] alpha\n- [ ] &nbsp;\n  - [x] bravo\n- [ ] delta\n', '- [x] alphax\n  - [x] bravo\n- [ ] delta\n'],
+    ])('drops only the blank label on Backspace and restores the preceding caret in %j', (source, expected) => {
+        const muya = open(source);
+        const label = parentAt(muya, [0, 'children', 1]).firstContentInDescendant()!;
+        label.setCursor(0, 0, true);
+        label.backspaceHandler(new KeyboardEvent('keydown', { key: 'Backspace' }));
+        muya.flush();
+        const { block, offset } = muya.editor.selection.getTextSelection()!.focus;
+        expect([block.text, offset]).toEqual(['alpha', 5]);
+        expectLoose(muya, false);
+        muya.undo();
+        expect(muya.getMarkdown(true)).toBe(source);
+        muya.redo();
+        muya.editor.selection.getTextSelection()!.focus.block.text += 'x';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        const reopened = new MarkdownToState(muya.options).generate(expected);
+        expect(new ExportMarkdown(muya.options).generate(reopened)).toBe(expected);
+    });
+
+    it.each(['Enter', 'Backspace'])('outdents once before %s on a blank item with children', (key) => {
+        const muya = open('- alpha\n  - &nbsp;\n    - bravo\n  - charlie\n- delta\n');
+        const label = parentAt(muya, [0, 'children', 0, 'children', 1]).firstContentInDescendant()!;
+        label.setCursor(0, 0, true);
+        const press = (key: string) => {
+            const current = muya.editor.selection.getTextSelection()!.focus.block;
+            current.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            muya.flush();
+        };
+        press('Enter');
+        expect(muya.getMarkdown(true)).toBe('- alpha\n- &nbsp;\n  - bravo\n  - charlie\n- delta\n');
+        press(key);
+        const caret = muya.editor.selection.getTextSelection()!.focus;
+        expect(caret.offset).toBe(key === 'Enter' ? 0 : 5);
+        caret.block.text += 'x';
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(key === 'Enter'
+            ? '- alpha\n\nx\n\n- bravo\n- charlie\n- delta\n'
+            : '- alphax\n  - bravo\n  - charlie\n- delta\n');
+    });
+
+    it.each([
+        ['- \n- delta\n', '- delta\n'],
+        ['- &nbsp;\n  - bravo\n- delta\n', '- bravo\n- delta\n'],
+        ['- alpha\n  - &nbsp;\n    - bravo\n  - charlie\n- delta\n', '- alpha\n  - bravo\n  - charlie\n- delta\n'],
+    ])('removes a blank first item without dropping children in %j', (source, expected) => {
+        const muya = open(source);
+        const list = source.startsWith('- alpha') ? parentAt(muya, [0, 'children', 0, 'children', 1]) : parentAt(muya, [0]);
+        const label = list.firstContentInDescendant()!;
+        label.setCursor(0, 0, true);
+        label.backspaceHandler(new KeyboardEvent('keydown', { key: 'Backspace' }));
+        muya.flush();
+        expect(muya.getMarkdown(true)).toBe(expected);
+        const caret = muya.editor.selection.getTextSelection()!.focus;
+        expect(caret.block.domNode!.isConnected).toBe(true);
+        expect(caret.offset).toBe(source.startsWith('- alpha') ? 5 : 0);
         muya.undo();
         expect(muya.getMarkdown(true)).toBe(source);
     });

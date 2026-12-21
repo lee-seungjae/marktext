@@ -436,10 +436,16 @@ class ParagraphContent extends Format {
         const list = listItem.parent! as BulletList | OrderList | TaskList;
         const githubLabel = muya.options.githubFormatting && parent!.isFirstChild();
 
-        if (githubLabel && !text && parent!.isOnlyChild() && this._canUnindentListItem())
-            return this._unindentListItem();
-        if (githubLabel && (text || !parent!.isOnlyChild()))
-            return this._splitListLabel();
+        if (githubLabel) {
+            if (text)
+                return this._splitListLabel();
+            if (this._canUnindentListItem())
+                return this._unindentListItem();
+            // Lift the blank paragraph and its children together. Compatible
+            // child lists then join the lower half in the same transaction.
+            if (!parent!.isOnlyChild())
+                return unwrapListItem(listItem);
+        }
 
         if (text.length === 0) {
             if (parent!.isOnlyChild()) {
@@ -728,6 +734,37 @@ class ParagraphContent extends Format {
         blocks[0]?.firstContentInDescendant()?.setCursor(0, 0, true);
     }
 
+    private _removeBlankListItem(listItem: Parent) {
+        const list = listItem.parent!;
+        const prior = listItem.prev;
+        const owner = prior ?? list.parent!;
+        // A marker-only item (e.g. "1. - text") has no direct paragraph.
+        const previous = prior
+            ? previousParagraph(prior.lastChild) ?? prior.lastContentInDescendant()
+            : isListItemBlock(owner) && previousParagraph(list.prev);
+        if (!previous && !listItem.next && !this.parent!.next)
+            return false;
+
+        this.muya.editor.history.cutoff();
+        // Keep children in reading order, skipping only the empty label.
+        let first: Parent | null = null;
+        for (let child = this.parent!.next; child; child = child.next) {
+            const copy = child.clone() as Parent;
+            owner.insertBefore(copy, prior ? null : list);
+            first ??= copy;
+        }
+        const next = first ?? listItem.next;
+        if (listItem.isOnlyChild())
+            list.remove();
+        else
+            listItem.remove();
+        if (previous)
+            previous.setCursor(previous.text.length, previous.text.length, true);
+        else
+            next?.firstContentInDescendant()?.setCursor(0, 0, true);
+        return true;
+    }
+
     private _handleBackspaceInList() {
         const parent = this.parent!;
         const listItem = parent.parent!;
@@ -745,23 +782,8 @@ class ParagraphContent extends Format {
             return;
         }
 
-        // Unwrapping an empty bullet would leave an invisible continuation paragraph.
-        if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()) {
-            const firstNested = listItem.isFirstChild() && isListItemBlock(list.parent);
-            const previous = firstNested
-                ? previousParagraph(list.prev)
-                : listItem.prev?.isParent() && previousParagraph(listItem.prev.lastChild);
-            if (previous) {
-                if (firstNested)
-                    this.muya.editor.history.cutoff();
-                if (listItem.isOnlyChild())
-                    list.remove();
-                else
-                    listItem.remove();
-                previous.setCursor(previous.text.length, previous.text.length, true);
-                return;
-            }
-        }
+        if (this.muya.options.githubFormatting && this._removeBlankListItem(listItem))
+            return;
 
         if (listItem.isOnlyChild()) {
             listItem.forEach((node, i: number) => {

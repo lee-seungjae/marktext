@@ -511,23 +511,30 @@ describe('compact lists in GitHub documents', () => {
         }
     });
 
-    it.each(childCases)('removes a blank sibling following %s without appending a paragraph: %j', (kind, child) => {
-        const muya = open(`- alpha\n${child}\n- delta\n`);
-        const delta = parentAt(muya, [0, 'children', 1]).firstContentInDescendant()!;
-        delta.setCursor(0, 0, true);
-        const before = muya.getState();
-        for (const key of ['Enter', 'Backspace']) {
-            const block = muya.editor.selection.getTextSelection()!.focus.block;
-            if (key === 'Backspace')
-                expect(block.text).toBe('');
-            block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-            muya.flush();
-        }
-        expect(muya.getState()).toEqual(before);
-        const focus = muya.editor.selection.getTextSelection()!.focus;
-        expect(focus.block.text).toBe(kind === 'paragraph' ? 'continuation' : 'alpha');
-        expect(focus.offset).toBe(focus.block.text.length);
-    });
+    for (const nested of [false, true]) {
+        const position = nested ? 'first nested bullet' : 'sibling';
+        it.each(childCases)(`removes a blank ${position} following %s without appending a paragraph: %j`, (kind, child) => {
+            const muya = open(`- alpha\n${child}\n${nested ? '  - beta\n' : ''}- delta\n`);
+            const next = nested
+                ? parentAt(muya, [0, 'children', 0]).lastContentInDescendant()!
+                : parentAt(muya, [0, 'children', 1]).firstContentInDescendant()!;
+            expect(next.text).toBe(nested ? 'beta' : 'delta');
+            next.setCursor(0, 0, true);
+            const before = muya.getState();
+            for (const key of ['Enter', 'Backspace']) {
+                const block = muya.editor.selection.getTextSelection()!.focus.block;
+                if (key === 'Backspace')
+                    expect(block.text).toBe('');
+                block.domNode!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+                muya.flush();
+            }
+            expect(muya.getState()).toEqual(before);
+            const focus = muya.editor.selection.getTextSelection()!.focus;
+            const expected = kind === 'paragraph' ? 'continuation' : nested && kind === 'bullet-list' ? 'bravo' : 'alpha';
+            expect(focus.block.text).toBe(expected);
+            expect(focus.offset).toBe(expected.length);
+        });
+    }
 
     it.each(childCases)('restores the original %s and label caret after Enter then Backspace in %j', (_, child) => {
         const source = `- alpha\n${child}\n- delta\n`;

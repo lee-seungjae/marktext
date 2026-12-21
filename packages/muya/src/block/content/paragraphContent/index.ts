@@ -13,6 +13,7 @@ import type {
 import type { Nullable } from '../../../types';
 import type { GithubAlertType } from '../../../utils/githubAlerts';
 import type Parent from '../../base/parent';
+import type TreeNode from '../../base/treeNode';
 import type BulletList from '../../commonMark/bulletList';
 import type Paragraph from '../../commonMark/paragraph';
 import { HTML_TAGS, VOID_HTML_TAGS } from '../../../config';
@@ -41,6 +42,14 @@ function isListBlock(block: Nullable<Parent>): block is Parent {
     return block?.blockName === 'bullet-list'
         || block?.blockName === 'order-list'
         || block?.blockName === 'task-list';
+}
+
+// Stay in the containing item rather than descending into tables, lists or code.
+function previousParagraph(start: Nullable<TreeNode>) {
+    let target = start;
+    while (target && target.blockName !== 'paragraph')
+        target = target.prev;
+    return target?.isParent() ? target.lastContentInDescendant() : null;
 }
 
 const debug = logger('paragraph:content');
@@ -736,19 +745,22 @@ class ParagraphContent extends Format {
             return;
         }
 
-        // An empty first child belongs to the preceding parent label.
-        // Unwrapping it would leave an invisible continuation paragraph.
-        if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()
-            && listItem.isFirstChild() && isListItemBlock(list.parent)
-            && list.prev?.isParent() && list.prev.blockName === 'paragraph') {
-            const label = list.prev.lastContentInDescendant()!;
-            this.muya.editor.history.cutoff();
-            if (listItem.isOnlyChild())
-                list.remove();
-            else
-                listItem.remove();
-            label.setCursor(label.text.length, label.text.length, true);
-            return;
+        // Unwrapping an empty bullet would leave an invisible continuation paragraph.
+        if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()) {
+            const firstNested = listItem.isFirstChild() && isListItemBlock(list.parent);
+            const previous = firstNested
+                ? previousParagraph(list.prev)
+                : listItem.prev?.isParent() && previousParagraph(listItem.prev.lastChild);
+            if (previous) {
+                if (firstNested)
+                    this.muya.editor.history.cutoff();
+                if (listItem.isOnlyChild())
+                    list.remove();
+                else
+                    listItem.remove();
+                previous.setCursor(previous.text.length, previous.text.length, true);
+                return;
+            }
         }
 
         if (listItem.isOnlyChild()) {
@@ -773,21 +785,6 @@ class ParagraphContent extends Format {
         }
         else {
             const previousListItem = listItem.prev;
-            // Backspacing an empty new bullet must not append a second,
-            // invisible paragraph to the previous item and loosen the list.
-            if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()
-                && previousListItem?.isParent()) {
-                // Return to the last direct paragraph, skipping any trailing child blocks.
-                let target = previousListItem.lastChild;
-                while (target && target.blockName !== 'paragraph')
-                    target = target.prev;
-                const previous = target?.isParent() && target.lastContentInDescendant();
-                if (previous) {
-                    listItem.remove();
-                    previous.setCursor(previous.text.length, previous.text.length, true);
-                    return;
-                }
-            }
             listItem.forEach((node, i: number) => {
                 const paragraph = (node as Parent).clone() as Parent;
                 previousListItem!.append(paragraph, ChangeSource.User);

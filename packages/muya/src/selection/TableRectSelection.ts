@@ -233,6 +233,12 @@ class TableRectSelection {
         this._isSelecting = true;
         this._freezeNativeSelection();
         this._renderHighlight();
+        // With no native range Chromium can start IME in the first paragraph
+        // before compositionstart restores the offset in a formatted cell.
+        // Keep the model selection rectangular and park only the native caret.
+        const content = this._anchor.cell.firstChild?.domNode;
+        if (content && this._keyboardOffset != null && !this.isSingleCellSelected())
+            content.ownerDocument.getSelection()?.collapse(content, 0);
         return true;
     }
 

@@ -410,3 +410,42 @@ test('IME Enter after Shift+Up commits at the original cell without moving rows'
     await app.close()
   }
 })
+
+for (const cancel of [false, true]) {
+  test(`IME ${cancel ? 'cancel' : 'commit'} after extending a multiline cell stays in that cell`, async() => {
+    const { app, page, filePath } = await launchWithMarkdown('before\n\n' + markdown)
+    try {
+      const cell = page.locator('.mu-table-cell-content').nth(2)
+      await cell.click()
+      for (const key of ['End', 'Shift+Enter', 'x', 'Shift+ArrowRight']) await page.keyboard.press(key)
+      await expect(page.locator('.mu-table-cell-selected')).toHaveCount(2)
+      const session = await page.context().newCDPSession(page)
+      await session.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
+      if (cancel) {
+        await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+      } else {
+        await session.send('Input.imeSetComposition', { text: '한', selectionStart: 1, selectionEnd: 1 })
+        await session.send('Input.insertText', { text: '한' })
+      }
+      await session.detach()
+      await page.keyboard.press('z')
+      const expected = cancel ? 'charlie<br/>xz' : 'charlie<br/>x한z'
+      const state = await cell.evaluate((node) => {
+        const { muya } = (node as HTMLElement & { __MUYA_BLOCK__: { muya: Muya } }).__MUYA_BLOCK__
+        const caret = muya.editor.selection.getTextSelection()
+        return {
+          composing: muya.editor.isComposing,
+          text: caret?.focus.block.text,
+          offset: caret?.focus.offset,
+          inside: caret?.isCollapsed && caret.focus.block.domNode === node
+        }
+      })
+      expect(state).toEqual({ composing: false, text: expected, offset: expected.length, inside: true })
+      await expect(page.locator('.mu-paragraph-content')).toHaveText('before')
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8')).toContain(expected)
+    } finally {
+      await app.close()
+    }
+  })
+}

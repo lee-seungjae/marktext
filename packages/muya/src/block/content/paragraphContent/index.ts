@@ -777,11 +777,11 @@ class ParagraphContent extends Format {
             // invisible paragraph to the previous item and loosen the list.
             if (this.muya.options.githubFormatting && !this.text && parent.isOnlyChild()
                 && previousListItem?.isParent()) {
-                // A pre-existing empty sibling can still follow an item with nested lists.
+                // Return to the last direct paragraph, skipping any trailing child blocks.
                 let target = previousListItem.lastChild;
-                while (target?.isParent() && isListBlock(target))
+                while (target && target.blockName !== 'paragraph')
                     target = target.prev;
-                const previous = target?.blockName === 'paragraph' && target.isParent() && target.lastContentInDescendant();
+                const previous = target?.isParent() && target.lastContentInDescendant();
                 if (previous) {
                     listItem.remove();
                     previous.setCursor(previous.text.length, previous.text.length, true);

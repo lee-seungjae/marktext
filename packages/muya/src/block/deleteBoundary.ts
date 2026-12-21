@@ -84,6 +84,21 @@ const paragraphHosts = new Set(['bullet-list', 'order-list', 'task-list', 'block
 // another container. Within a list or quote the block-specific handlers own the edit.
 export function handleBoundaryDelete(content: Content, event: KeyboardEvent) {
     const backward = event.key === 'Backspace';
+    // Chromium can skip a rendered terminal newline and delete into the
+    // adjacent paragraph, detaching its DOM without removing its model.
+    if (content.blockName === 'paragraph.content' && content.text.includes('\n')) {
+        const cursor = content.getCursor();
+        if (cursor?.isCollapsed) {
+            const index = cursor.start.offset - (backward ? 1 : 0);
+            if (content.text[index] === '\n') {
+                event.preventDefault();
+                content.muya.editor.history.cutoff();
+                content.text = content.text.slice(0, index) + content.text.slice(index + 1);
+                content.setCursor(index, index, true);
+                return true;
+            }
+        }
+    }
     const current = content.outMostBlock;
     // Nested paragraphs can be siblings inside the same quote or item.
     // Only intercept pending indentation, never cross a container boundary.

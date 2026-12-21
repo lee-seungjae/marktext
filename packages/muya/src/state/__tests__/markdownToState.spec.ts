@@ -275,6 +275,27 @@ describe('markdownToState — task list nesting (marktext 23435ce6)', () => {
         expect(firstChild.text).toBe('definition');
     });
 
+    it('removes only the footnote indent when reopening a nested list', () => {
+        const md = 'alpha[^1]\n\n[^1]: note\n\n    1. one\n    2. two\n       - nested\n';
+        const options = { footnote: true, githubFormatting: true, githubParagraphBreaks: true };
+        const states = new MarkdownToState(options).generate(md);
+        expect(states[1]).toMatchObject({
+            name: 'footnote',
+            children: [
+                { name: 'paragraph', text: 'note' },
+                { name: 'order-list', children: [
+                    { name: 'list-item' },
+                    { name: 'list-item', children: [
+                        { name: 'paragraph', text: 'two' },
+                        { name: 'bullet-list', children: [{ children: [{ text: 'nested' }] }] },
+                    ] },
+                ] },
+            ],
+        });
+        const saved = new ExportMarkdown({ listIndentation: 1, githubParagraphBreaks: true }).generate(states);
+        expect(new MarkdownToState(options).generate(saved)).toEqual(states);
+    });
+
     it('round-trips a single-paragraph footnote through state', () => {
         const md = `text[^1]
 

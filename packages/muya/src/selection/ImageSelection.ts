@@ -8,6 +8,7 @@ import { LINK_SELECTOR } from '../editor/linkMouseEvents';
 import { adjustOffset, isHTMLElement, isKeyboardEvent } from '../utils';
 import { getImageInfo, getImageSrc } from '../utils/image';
 import { findContentDOM } from './dom';
+import { SelectionType } from './types';
 
 class ImageSelection {
     private _wrapper: HTMLElement | null = null;
@@ -16,6 +17,29 @@ class ImageSelection {
 
     attach(): void {
         const { eventCenter, domNode } = this._muya;
+        // Restore a real caret before Chromium chooses an insertion target or
+        // the editor dispatches Enter. Text ranges containing images stay ranges.
+        const resume = (event: Event) => {
+            if (!this._muya.options.githubFormatting || this._muya.isReadOnly
+                || this._selection.type !== SelectionType.IMAGE) {
+                return;
+            }
+            if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== 'Escape'
+                && (event.key === ' ' || event.ctrlKey || event.metaKey || event.key.length !== 1)) {
+                return;
+            }
+            if (event instanceof InputEvent && event.inputType !== 'insertText')
+                return;
+            const image = this._selection.image;
+            if (image) {
+                const offset = image.imageInfo.token.range.end;
+                image.block.setCursor(offset, offset, true);
+                if (event instanceof KeyboardEvent && event.key === 'Escape')
+                    event.preventDefault();
+            }
+        };
+        for (const type of ['keydown', 'beforeinput', 'compositionstart', 'paste'])
+            eventCenter.attachDOMEvent(domNode, type, resume, true);
         eventCenter.attachDOMEvent(domNode, 'mousedown', (event) => {
             if (event.target instanceof Element && !event.target.closest(`.${CLASS_NAMES.MU_INLINE_IMAGE}`))
                 this._selection.clearImage();

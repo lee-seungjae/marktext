@@ -309,3 +309,38 @@ for (const action of ['Delete', 'selection', 'autolink']) {
     }
   })
 }
+
+for (const action of ['type', 'escape', 'paste', 'compose', 'enter', 'break']) {
+  test(`editing after a selected image preserves it on ${action}`, async() => {
+    const raw = `![alt](${SVG_DATA_URI})`
+    const prefix = action === 'type' ? '# head ' : 'alpha '
+    const { app, page } = await launchWithMarkdown(`${prefix}${raw} tail\n`)
+    try {
+      await selectImage(page)
+      await expect(page.locator('.mu-inline-image-selected')).toHaveCount(1)
+      let inserted = ''
+      if (action === 'escape') {
+        await page.keyboard.press('Escape')
+        await expect(page.locator('.mu-inline-image-selected')).toHaveCount(0)
+      } else if (action === 'paste') {
+        await app.evaluate(({ clipboard }) => clipboard.writeText('paste'))
+        await page.keyboard.press('ControlOrMeta+v')
+        await expect(page.locator('.mu-paragraph-content')).toContainText('paste')
+        inserted = 'paste'
+      } else if (action === 'compose') {
+        const session = await page.context().newCDPSession(page)
+        await session.send('Input.imeSetComposition', { text: 'ㅎ', selectionStart: 1, selectionEnd: 1 })
+        await session.send('Input.insertText', { text: '한' })
+        inserted = '한'
+      } else if (action === 'enter' || action === 'break') {
+        await page.keyboard.press(action === 'enter' ? 'Enter' : 'Shift+Enter')
+        inserted = action === 'enter' ? '\n\n' : '  \n'
+      }
+      await page.keyboard.type('hi')
+      await expect(page.locator('.mu-inline-image-selected')).toHaveCount(0)
+      expect(await getMarkdownContent(page, app)).toBe(`${prefix}${raw}${inserted}hi tail\n`)
+    } finally {
+      await app.close()
+    }
+  })
+}

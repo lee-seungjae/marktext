@@ -138,6 +138,31 @@ class TableCellContent extends Format {
         if (!isKeyboardEvent(event))
             return;
 
+        if (event.shiftKey && this.muya.options.githubFormatting) {
+            const selection = this.muya.editor.selection.getTextSelection();
+            const native = this.domNode?.ownerDocument.getSelection();
+            if (!selection?.isSelectionInSameBlock || !native?.modify)
+                return;
+
+            // Chromium knows the visual lines, including wrapping and <br>.
+            // Clamp synchronously so held keys cannot extend into another cell.
+            event.preventDefault();
+            const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+            const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+            const edge = backward ? 0 : this.text.length;
+            if (selection.focus.offset === edge)
+                return;
+            const modified = event.ctrlKey || event.metaKey || event.altKey;
+            const unit = vertical ? 'line' : modified ? 'word' : 'character';
+            if (!vertical || !modified)
+                native.modify('extend', backward ? 'backward' : 'forward', unit);
+            if ((vertical && modified) || !this.domNode?.contains(native.focusNode)
+                || (vertical && this.muya.editor.selection.getTextSelection()?.focus.offset === selection.focus.offset)) {
+                this.setCursor(selection.anchor.offset, edge);
+            }
+            return;
+        }
+
         const previousRow = this._findPreviousRow();
         const nextRow = this._findNextRow();
         const { table, _cell: cell, _row: row } = this;

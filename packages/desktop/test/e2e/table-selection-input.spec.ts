@@ -197,9 +197,9 @@ test('mouse and keyboard selections stay inside the table they start in', async(
     await page.keyboard.press('Escape')
     await cells.last().click()
     await page.keyboard.press('Shift+ArrowDown')
-    await expect(selected).toHaveCount(1)
+    await expect(selected).toHaveCount(0)
     await page.keyboard.press('Shift+ArrowUp')
-    await expect(selected).toHaveCount(2)
+    await expect(selected).toHaveCount(0)
     await page.keyboard.press('Escape')
     await cells.first().dragTo(after, { steps: 12 })
     await expect(selected).not.toHaveCount(0)
@@ -248,13 +248,15 @@ for (const reverse of [false, true]) {
   })
 }
 
-for (const [index, key, move] of [
-  [3, 'Shift+ArrowUp', false],
-  [1, 'Shift+ArrowDown', false],
-  [3, 'Control+Shift+ArrowUp', true]
+for (const [index, key, selected, replacement, offset] of [
+  [3, 'Shift+ArrowUp', 's', 'abbravo', 2],
+  [1, 'Shift+ArrowDown', 'tail', 'qab', 3],
+  [3, 'Control+Shift+ArrowUp', 's', 'abbravo', 2],
+  [3, 'Shift+ArrowLeft', 's', 'abbravo', 2],
+  [3, 'Shift+ArrowRight', 'b', 'sabravo', 3]
 ] as const) {
-  test(`typing after ${key} resumes at the original table caret`, async() => {
-    const { app, page } = await launchWithMarkdown('| p | q |\n| --- | --- |\n| r | sbravo |\n')
+  test(`typing after ${key} replaces only the selected cell text`, async() => {
+    const { app, page } = await launchWithMarkdown('| p | qtail |\n| --- | --- |\n| r | sbravo |\n')
     try {
       const cells = page.locator('.mu-table-cell-content')
       const cell = cells.nth(index)
@@ -262,11 +264,11 @@ for (const [index, key, move] of [
       await page.keyboard.press('Home')
       await page.keyboard.press('ArrowRight')
       await page.keyboard.press(key)
-      await expect(page.locator('.mu-table-cell-selected')).toHaveCount(2)
-      if (move) await page.keyboard.press('ArrowDown')
+      await expect(page.locator('.mu-table-cell-selected')).toHaveCount(0)
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selected)
       await page.keyboard.type('ab')
-      const expected = ['p', 'q', 'r', 'sbravo']
-      expected[index] = index === 3 ? 'sabbravo' : 'qab'
+      const expected = ['p', 'qtail', 'r', 'sbravo']
+      expected[index] = replacement
       await expect(cells).toHaveText(expected)
       await expect(page.locator('.mu-table-cell-selected')).toHaveCount(0)
       const state = await cell.evaluate((node) => {
@@ -282,7 +284,7 @@ for (const [index, key, move] of [
       expect(state).toEqual({
         blocks: ['table'],
         markdown: `| p | ${expected[1]} |\n| --- | --- |\n| r | ${expected[3]} |\n`,
-        offset: 3,
+        offset,
         inside: true
       })
     } finally {
@@ -300,9 +302,9 @@ test('Enter over selected cells cannot insert an untracked paragraph above a nes
       if (method === 'mouse') await cells.first().dragTo(cells.last(), { steps: 12 })
       else {
         await cells.first().click()
-        await page.keyboard.press('Shift+ArrowDown')
+        await page.keyboard.press('Control+Shift+End')
       }
-      const count = method === 'mouse' ? 4 : 2
+      const count = 4
       await expect(selected).toHaveCount(count)
       const before = await page.locator('.mu-container').innerText()
       for (const key of ['Enter', 'Shift+Enter']) {
@@ -395,17 +397,17 @@ test('IME Enter after Shift+Up commits at the original cell without moving rows'
     await cells.nth(2).click()
     await page.keyboard.press('End')
     await page.keyboard.press('Shift+ArrowUp')
-    await expect(page.locator('.mu-table-cell-selected')).toHaveCount(2)
+    await expect(page.locator('.mu-table-cell-selected')).toHaveCount(0)
     const session = await page.context().newCDPSession(page)
     await session.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
     await page.keyboard.press('Enter')
     await session.send('Input.insertText', { text: '한' })
     await session.detach()
     await page.keyboard.press('x')
-    await expect(cells).toHaveText(['alpha', 'bravo', 'charlie한x', 'delta'])
+    await expect(cells).toHaveText(['alpha', 'bravo', '한x', 'delta'])
     await expect(page.locator('.mu-paragraph-content')).toHaveText(['tail'])
     await clickMenuById(app, 'fileSaveMenuItem')
-    await expect.poll(() => readFileSync(filePath, 'utf8')).toContain('charlie한x')
+    await expect.poll(() => readFileSync(filePath, 'utf8')).toContain('한x')
   } finally {
     await app.close()
   }
@@ -418,7 +420,7 @@ for (const cancel of [false, true]) {
       const cell = page.locator('.mu-table-cell-content').nth(2)
       await cell.click()
       for (const key of ['End', 'Shift+Enter', 'x', 'Shift+ArrowRight']) await page.keyboard.press(key)
-      await expect(page.locator('.mu-table-cell-selected')).toHaveCount(2)
+      await expect(page.locator('.mu-table-cell-selected')).toHaveCount(0)
       const session = await page.context().newCDPSession(page)
       await session.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
       if (cancel) {
@@ -449,3 +451,34 @@ for (const cancel of [false, true]) {
     }
   })
 }
+
+test('Shift+arrows follow visual lines and stop at either edge of the cell', async() => {
+  const text = 'wrap these words '.repeat(24).trim()
+  const { app, page } = await launchWithMarkdown(markdown.replace('charlie', text))
+  try {
+    const cell = page.locator('.mu-table-cell-content').nth(2)
+    await cell.click()
+    await cell.evaluate((node) => {
+      const selection = window.getSelection()
+      if (!selection) throw new Error('Missing cell selection')
+      selection.selectAllChildren(node)
+      selection.collapseToStart()
+    })
+    const selected = () => page.evaluate(() => window.getSelection()?.toString() ?? '')
+    await page.keyboard.press('Shift+ArrowLeft')
+    expect(await selected()).toBe('')
+    await page.keyboard.press('Shift+ArrowDown')
+    const line = await selected()
+    expect(line.length).toBeGreaterThan(0)
+    expect(line.length).toBeLessThan(text.length)
+    expect(text.startsWith(line)).toBe(true)
+    for (let i = 0; i < 30; i++) await page.keyboard.press('Shift+ArrowDown')
+    await page.keyboard.press('Shift+ArrowRight')
+    expect(await selected()).toBe(text)
+    await expect(page.locator('.mu-table-cell-selected')).toHaveCount(0)
+    await page.keyboard.press('x')
+    await expect(page.locator('.mu-table-cell-content')).toHaveText(['alpha', 'bravo', 'x', 'delta'])
+  } finally {
+    await app.close()
+  }
+})

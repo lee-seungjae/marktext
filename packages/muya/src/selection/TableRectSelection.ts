@@ -27,7 +27,6 @@ class TableRectSelection {
     private _anchor: Nullable<ICellPosition> = null;
     private _focus: Nullable<ICellPosition> = null;
     private _isSelecting = false;
-    private _keyboardOffset: number | null = null;
     private _dragEventIds: string[] = [];
 
     static create(muya: Muya): TableRectSelection {
@@ -44,7 +43,6 @@ class TableRectSelection {
     }
 
     setSelection(selection: ITableRectSelection): void {
-        this._keyboardOffset = null;
         const { anchor, focus } = selection;
         const { table, anchorCell, focusCell } = selection.context;
         this._table = table;
@@ -177,26 +175,17 @@ class TableRectSelection {
         this._renderHighlight();
     }
 
-    // Only a rectangle extended from a text caret has an insertion point.
-    // Do not overwrite any selected cells when typing resumes there.
-    resumeKeyboardCaret(): boolean {
-        if (this._keyboardOffset == null || !this.hasSelection || this.isSingleCellSelected())
-            return false;
-        const content = this._anchor?.cell.firstChild;
-        if (!content?.isContent())
-            return false;
-        const offset = Math.min(this._keyboardOffset, content.text.length);
-        this.clear();
-        content.setCursor(offset, offset, true);
-        return true;
-    }
-
     extendByKey(event: KeyboardEvent): boolean {
         if (!event.shiftKey || !this._muya.options.githubFormatting)
             return false;
         const text = this.hasSelection ? null : this._muya.editor.selection.getTextSelection();
         const cell = this._focus?.cell ?? (text?.anchor.block.closestBlock('table.cell') as Nullable<TableBodyCell>);
         if (!cell || (text && !text.isSelectionInSameBlock))
+            return false;
+
+        // A text caret extends a text range. Only an explicit rectangle
+        // (mouse or Select All) can grow by entire rows and columns.
+        if (text && event.key.startsWith('Arrow'))
             return false;
 
         const { table, rowOffset: row, columnOffset: column } = cell;
@@ -212,8 +201,6 @@ class TableRectSelection {
         }
         else if (key === 'ArrowLeft' || key === 'ArrowRight') {
             const left = key === 'ArrowLeft';
-            if (text && text.focus.offset !== (left ? 0 : text.focus.block.text.length))
-                return false;
             c += left ? -1 : 1;
         }
         else {
@@ -223,22 +210,12 @@ class TableRectSelection {
         const target = table.cellAt(Math.max(0, Math.min(r, table.rowCount - 1)), Math.max(0, Math.min(c, table.columnCount - 1)));
         if (!target)
             return false;
-        if (target === cell && text && (key === 'ArrowLeft' || key === 'ArrowRight'))
-            return true;
-        if (text?.isCollapsed && key.startsWith('Arrow'))
-            this._keyboardOffset = text.anchor.offset;
         this._table = table;
         this._anchor ??= { cell, row, column };
         this._focus = { cell: target, row: target.rowOffset, column: target.columnOffset };
         this._isSelecting = true;
         this._freezeNativeSelection();
         this._renderHighlight();
-        // With no native range Chromium can start IME in the first paragraph
-        // before compositionstart restores the offset in a formatted cell.
-        // Keep the model selection rectangular and park only the native caret.
-        const content = this._anchor.cell.firstChild?.domNode;
-        if (content && this._keyboardOffset != null && !this.isSingleCellSelected())
-            content.ownerDocument.getSelection()?.collapse(content, 0);
         return true;
     }
 
@@ -479,7 +456,6 @@ class TableRectSelection {
     clear(): void {
         this._detachDragEvents();
         this._clearHighlight();
-        this._keyboardOffset = null;
         this._table = null;
         this._anchor = null;
         this._focus = null;

@@ -11,7 +11,6 @@ import { fromEvent, merge } from 'rxjs';
 import { registerBlocks } from '../block';
 import { ScrollPage } from '../block/scrollPage';
 import Clipboard from '../clipboard';
-import { insertTextAtCursor } from '../clipboard/cut';
 import { CLASS_NAMES, isFirefox } from '../config';
 import History from '../history';
 import InlineEngine from '../inline';
@@ -421,10 +420,6 @@ export class Editor {
             this.selection.selectAll();
             return true;
         }
-        if (!event.shiftKey && event.key.startsWith('Arrow') && table.resumeKeyboardCaret()) {
-            event.preventDefault();
-            return true;
-        }
         if (!table.hasSelection || (event.key !== 'Tab' && event.key !== 'Escape'))
             return false;
         event.preventDefault();
@@ -433,7 +428,6 @@ export class Editor {
     }
 
     private _startComposition() {
-        this.selection.table.resumeKeyboardCaret();
         this._normalizeTextStart();
         this._inputSelection = this.selection.getSelectionState();
         this._isComposing = true;
@@ -510,10 +504,7 @@ export class Editor {
                 if (this.selection.table.hasSelection && event.cancelable) {
                     event.preventDefault();
                     this.transact(() => {
-                        if (event.data && this.selection.table.resumeKeyboardCaret())
-                            insertTextAtCursor(this.clipboard, event.data);
-                        else
-                            this.selection.table.replaceSingleCell(event.data ?? '');
+                        this.selection.table.replaceSingleCell(event.data ?? '');
                     }, true);
                     return;
                 }

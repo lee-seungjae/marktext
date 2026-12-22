@@ -7,12 +7,7 @@ import {
   type WebContents
 } from 'electron'
 import log from 'electron-log'
-import type {
-  ApplicationMenuPopupOptions,
-  MenuTemplate,
-  MenuTemplateItem,
-  MenuPopupPosition
-} from '@shared/types/menu'
+import type { MenuTemplate, MenuTemplateItem, MenuPopupPosition } from '@shared/types/menu'
 
 const windowFromEvent = (event: IpcMainEvent): BrowserWindow | null =>
   BrowserWindow.fromWebContents(event.sender)
@@ -121,18 +116,12 @@ export const registerWindowHandlers = (): void => {
     }
   })
 
-  ipcMain.on('mt::menu::popup-application', (event, options?: ApplicationMenuPopupOptions) => {
+  ipcMain.on('mt::menu::popup-application', (event, position?: MenuPopupPosition) => {
     const win = windowFromEvent(event)
     if (!win) return
     try {
-      let menu = Menu.getApplicationMenu()
-      if (!menu) return
-      if (options?.submenu !== undefined) {
-        const item = menu.items.find((entry) => entry.id === options.submenu)
-        if (!item?.enabled || !item.visible || !item.submenu) return
-        menu = item.submenu
-      }
-      menu.popup({ window: win, x: options?.x, y: options?.y })
+      const appMenu = Menu.getApplicationMenu()
+      appMenu?.popup({ window: win, x: position?.x, y: position?.y })
     } catch (err) {
       log.error('application menu popup failed:', err)
     }

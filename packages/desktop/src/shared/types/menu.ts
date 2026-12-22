@@ -24,16 +24,21 @@ export interface MenuPopupPosition {
   y: number
 }
 
-export type ApplicationMenuId =
-  | 'fileMenu'
-  | 'editMenu'
-  | 'paragraphMenuEntry'
-  | 'formatMenuItem'
-  | 'windowMenu'
-  | 'themeMenu'
-  | 'viewMenu'
-  | 'helpMenu'
+export const menuAccessKeys = {
+  KeyF: 'fileMenu',
+  KeyE: 'editMenu',
+  KeyP: 'paragraphMenuEntry',
+  KeyO: 'formatMenuItem',
+  KeyW: 'windowMenu',
+  KeyT: 'themeMenu',
+  KeyV: 'viewMenu',
+  KeyH: 'helpMenu'
+} as const
 
-export interface ApplicationMenuPopupOptions extends MenuPopupPosition {
-  submenu?: ApplicationMenuId
+export type ApplicationMenuId = (typeof menuAccessKeys)[keyof typeof menuAccessKeys]
+
+export interface ApplicationMenuEntry {
+  id: ApplicationMenuId
+  label: string
+  enabled: boolean
 }

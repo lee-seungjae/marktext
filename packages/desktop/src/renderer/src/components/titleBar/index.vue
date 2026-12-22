@@ -56,8 +56,7 @@
           class="plain-button frameless-titlebar-menu title-no-drag"
           aria-haspopup="menu"
           :aria-label="t('titleBar.applicationMenu')"
-          :aria-keyshortcuts="platform === 'win32' ? 'F10' : undefined"
-          @click.stop="openApplicationMenu()"
+          @click.stop="handleMenuClick"
         >
           <span class="text-center-vertical">&#9776;</span>
         </button>
@@ -146,7 +145,7 @@
 <script setup lang="ts">
 import { usePreferencesStore } from '@/store/preferences.js'
 import { useLayoutStore } from '@/store/layout.js'
-import { ref, computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { storeToRefs } from 'pinia'
 import { minimizePath, restorePath, maximizePath, closePath } from '../../assets/window-controls.js'
 import { PATH_SEPARATOR } from '../../config'
@@ -159,7 +158,6 @@ import { ArrowRight } from '@element-plus/icons-vue'
 import IconTooltip from '@/components/iconTooltip/index.vue'
 import DocumentStatistics from './documentStatistics.vue'
 import type { FileWordCount } from '@shared/types/files'
-import type { ApplicationMenuId } from '@shared/types/menu'
 
 interface ProjectInfo {
   name?: string
@@ -251,46 +249,9 @@ const handleMinimizeClick = () => {
   window.electron.windowControl.minimize()
 }
 
-const menuAccessKeys = new Map<string, ApplicationMenuId>([
-  ['KeyF', 'fileMenu'],
-  ['KeyE', 'editMenu'],
-  ['KeyP', 'paragraphMenuEntry'],
-  ['KeyO', 'formatMenuItem'],
-  ['KeyW', 'windowMenu'],
-  ['KeyT', 'themeMenu'],
-  ['KeyV', 'viewMenu'],
-  ['KeyH', 'helpMenu']
-])
-
-const openApplicationMenu = (submenu?: ApplicationMenuId) => {
-  window.electron.windowControl.popupApplicationMenu({ x: 23, y: 20, submenu })
+const handleMenuClick = () => {
+  window.electron.windowControl.popupApplicationMenu({ x: 23, y: 20 })
 }
-
-const handleMenuKeydown = (event: KeyboardEvent) => {
-  if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) return
-  if (event.ctrlKey || event.shiftKey || event.metaKey || event.getModifierState('AltGraph')) return
-
-  let submenu: ApplicationMenuId | undefined
-  if (event.altKey) {
-    if (event.key.length > 1) return
-    // Respect Latin keyboard layouts and fall back to the physical key for Hangul.
-    const code = /^[a-z]$/i.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code
-    submenu = menuAccessKeys.get(code)
-    if (!submenu) return
-  } else if (event.key !== 'F10') {
-    return
-  }
-
-  event.preventDefault()
-  event.stopPropagation()
-  openApplicationMenu(submenu)
-}
-
-watchEffect((onCleanup) => {
-  if (props.platform !== 'win32' || !showCustomTitleBar.value) return
-  window.addEventListener('keydown', handleMenuKeydown, true)
-  onCleanup(() => window.removeEventListener('keydown', handleMenuKeydown, true))
-})
 
 const rename = () => {
   if (props.platform === 'darwin') {

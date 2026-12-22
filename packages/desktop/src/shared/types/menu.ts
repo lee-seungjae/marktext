@@ -23,17 +23,3 @@ export interface MenuPopupPosition {
   x: number
   y: number
 }
-
-export type ApplicationMenuId =
-  | 'fileMenu'
-  | 'editMenu'
-  | 'paragraphMenuEntry'
-  | 'formatMenuItem'
-  | 'windowMenu'
-  | 'themeMenu'
-  | 'viewMenu'
-  | 'helpMenu'
-
-export interface ApplicationMenuPopupOptions extends MenuPopupPosition {
-  submenu?: ApplicationMenuId
-}

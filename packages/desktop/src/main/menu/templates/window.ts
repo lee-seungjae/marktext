@@ -62,7 +62,6 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
   ]
 
   const menu: MenuItemConstructorOptions = {
-    id: 'windowMenu',
     label: t('menu.window.title'),
     role: 'window',
     submenu

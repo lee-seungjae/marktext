@@ -22,7 +22,6 @@ export default function(keybindings: Keybindings): MenuItemConstructorOptions {
     : []
 
   return {
-    id: 'editMenu',
     label: t('menu.edit.edit'),
     submenu: [
       {

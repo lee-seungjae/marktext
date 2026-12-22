@@ -10,7 +10,6 @@ import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import pathe from 'pathe'
 import { createPlatformPath } from 'common/filesystem/platformPath'
-import type { ApplicationMenuPopupOptions } from '@shared/types/menu'
 
 import type {
   IpcInvokeChannels,
@@ -115,8 +114,8 @@ const windowControlAPI = {
   isFullScreen: () => invoke('mt::win::is-fullscreen'),
   popupMenu: (template: unknown, position?: { x: number; y: number }) =>
     send('mt::menu::popup', template as never, position),
-  popupApplicationMenu: (options?: ApplicationMenuPopupOptions) =>
-    send('mt::menu::popup-application', options)
+  popupApplicationMenu: (position?: { x: number; y: number }) =>
+    send('mt::menu::popup-application', position)
 }
 
 // Keep pure path predicates synchronous for tab matching without filesystem IPC.

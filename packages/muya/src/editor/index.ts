@@ -291,6 +291,8 @@ export class Editor {
     private _activeContentBlock: Nullable<Content> = null;
     private _inputSelection: Nullable<TSelectionState> | undefined;
     private _isComposing = false;
+    private _resolveComposition?: (completed: boolean) => void;
+    private _pendingPaste?: Promise<boolean>;
     private _compositionTarget: { revision: number; deleted: boolean; blockedCell?: Content } | null = null;
 
     constructor(private _muya: Muya) {
@@ -428,6 +430,28 @@ export class Editor {
         return true;
     }
 
+    // Paste normalization is asynchronous. Each paste needs the caret
+    // produced by the previous one, not the same preedit offset.
+    async pasteAfterComposition(paste: () => Promise<void>) {
+        const ready = this._pendingPaste ?? new Promise<boolean>((resolve) => {
+            this._resolveComposition = resolve;
+        });
+        this._pendingPaste = ready.then(async (completed) => {
+            if (completed)
+                await paste();
+            return completed;
+        });
+        await this._pendingPaste;
+    }
+
+    private _finishComposition(completed: boolean) {
+        this._compositionTarget = null;
+        this._isComposing = false;
+        this._resolveComposition?.(completed);
+        this._resolveComposition = undefined;
+        this._pendingPaste = undefined;
+    }
+
     private _startComposition() {
         this._normalizeTextStart();
         this._inputSelection = this.selection.getSelectionState();
@@ -500,7 +524,8 @@ export class Editor {
             if (this._isComposing && event instanceof InputEvent && !event.isComposing
                 && (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak'
                     || event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward'
-                    || event.inputType === 'deleteWordBackward' || event.inputType === 'deleteWordForward')) {
+                    || event.inputType === 'deleteWordBackward' || event.inputType === 'deleteWordForward'
+                    || event.inputType === 'historyUndo' || event.inputType === 'historyRedo')) {
                 event.preventDefault();
                 return;
             }
@@ -614,8 +639,7 @@ export class Editor {
                 if (event.type === 'compositionend') {
                     if (this._compositionTarget)
                         this.history.cutoff();
-                    this._compositionTarget = null;
-                    this._isComposing = false;
+                    this._finishComposition(true);
                 }
                 if (consumesInput && !this._isComposing) {
                     this._inputSelection = undefined;
@@ -866,8 +890,7 @@ export class Editor {
         try {
             this.selection.clear();
             this._inputSelection = undefined;
-            this._isComposing = false;
-            this._compositionTarget = null;
+            this._finishComposition(false);
             this.jsonState.setContent(content);
             this.scrollPage!.updateState(this.jsonState.getState());
             this.history.clear();

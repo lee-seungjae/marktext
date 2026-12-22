@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { marked } from 'marked';
 import { afterEach, describe, expect, it } from 'vitest';
+import { pastePlainText } from '../../clipboard/paste';
 import { Muya } from '../../muya';
 import { createTextSelectionState } from '../../selection/state';
 
@@ -32,6 +33,18 @@ function caret(muya: Muya, offset: number) {
 }
 
 describe('editing GitHub documents', () => {
+    it('drops a paste waiting for the previous document to finish composing', async () => {
+        const muya = boot('first');
+        const block = caret(muya, 5);
+        block.domNode!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+        const paste = pastePlainText(muya.editor.clipboard, '붙임');
+        expect(muya.getMarkdown()).toBe('first\n');
+        muya.setContent('second', true);
+        await paste;
+        expect(muya.editor.isComposing).toBe(false);
+        expect(muya.getMarkdown()).toBe('second\n');
+    });
+
     it.each(['---', '# title', 'title\n=====', '```js\nbody\n```'])('keeps Tab navigation inside %s without editing', (source) => {
         const muya = boot(source);
         muya.options.githubFormatting = true;

@@ -819,6 +819,15 @@ async function applyPaste(clipboard: Clipboard, data: IPasteData): Promise<void>
     if (!target || clipboard.muya.isReadOnly || !clipboard.muya.isBlockInDocument(target))
         return;
 
+    // Replacing the preedit DOM can suppress Chromium's compositionend.
+    // Keep the clipboard snapshot, never the event or a pre-commit offset.
+    if (clipboard.muya.editor?.isComposing) {
+        return clipboard.muya.editor.pasteAfterComposition(async () => {
+            if (clipboard.selection.getTextSelection()?.anchor.block === target)
+                await applyPaste(clipboard, data);
+        });
+    }
+
     if (data.pasteType === PasteType.PASTE_AS_PLAIN_TEXT && clipboard.selection.image)
         clipboard.cutHandler();
 

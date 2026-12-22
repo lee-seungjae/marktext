@@ -1,7 +1,8 @@
 import type { Muya } from '@muyajs/core'
+import { readFileSync } from 'node:fs'
 import type { Page } from 'playwright'
 import { expect, test } from '@playwright/test'
-import { clickMenuById, launchWithMarkdown, sendIpcToRenderer } from './helpers'
+import { clickMenuById, getMarkdownContent, launchWithMarkdown, sendIpcToRenderer } from './helpers'
 
 const state = (page: Page) => page.locator('.mu-content').first().evaluate(node => {
   const { muya } = (node as HTMLElement & { __MUYA_BLOCK__: { muya: Muya } }).__MUYA_BLOCK__
@@ -242,3 +243,45 @@ test('IME cancellation leaves the deleted range empty for the next syllables', a
     await app.close()
   }
 })
+
+for (const action of ['undo', 'menu undo', 'paste', 'double paste', 'cancel after undo', 'cancel after paste']) {
+  test('IME on the last empty paragraph survives ' + action, async() => {
+    const { app, page, filePath } = await launchWithMarkdown('가나다\n')
+    try {
+      const paragraphs = page.locator('.mu-paragraph-content')
+      await paragraphs.first().click()
+      await page.keyboard.press('End')
+      await page.keyboard.press('Enter')
+      await expectCaret(page, '', 0)
+      const paste = action.endsWith('paste')
+      const cancel = action.startsWith('cancel')
+      if (paste) await app.evaluate(({ clipboard }) => clipboard.writeText('붙임'))
+      const ime = await page.context().newCDPSession(page)
+      await ime.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
+      if (action === 'menu undo') await clickMenuById(app, 'undoMenuItem')
+      else await page.keyboard.press(paste ? 'ControlOrMeta+v' : 'ControlOrMeta+z')
+      if (action === 'double paste') {
+        await app.evaluate(({ clipboard }) => clipboard.writeText('둘'))
+        await page.keyboard.press('ControlOrMeta+v')
+      }
+      if (cancel) await ime.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+      else await ime.send('Input.insertText', { text: '한' })
+      await ime.detach()
+      const committed = (cancel ? '' : '한') + (paste ? '붙임' : '') + (action === 'double paste' ? '둘' : '')
+      await expectCaret(page, committed, committed.length)
+      await page.keyboard.press('x')
+      await expectCaret(page, committed + 'x', committed.length + 1)
+      await expect(paragraphs).toHaveText(['가나다', committed + 'x'])
+      const expected = '가나다\n\n' + committed + 'x'
+      expect((await getMarkdownContent(page, app)).trimEnd()).toBe(expected)
+      await paragraphs.last().click()
+      await page.keyboard.press('End')
+      await page.keyboard.press('y')
+      await expectCaret(page, committed + 'xy', committed.length + 2)
+      await clickMenuById(app, 'fileSaveMenuItem')
+      await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe(expected + 'y\n')
+    } finally {
+      await app.close()
+    }
+  })
+}

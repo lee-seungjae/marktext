@@ -338,13 +338,13 @@ export class Muya {
     }
 
     undo() {
-        if (!this.canMutate)
+        if (!this.canMutate || this.editor.isComposing)
             return;
         this.editor.history.undo();
     }
 
     redo() {
-        if (!this.canMutate)
+        if (!this.canMutate || this.editor.isComposing)
             return;
         this.editor.history.redo();
     }

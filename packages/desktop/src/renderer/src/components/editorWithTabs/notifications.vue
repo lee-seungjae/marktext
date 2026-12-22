@@ -26,7 +26,7 @@
         >
           <el-icon
             class="close-icon"
-            :size="12"
+            :size="16"
           >
             <Close />
           </el-icon>
@@ -77,7 +77,8 @@ const handleClick = (status: boolean) => {
 .editor-notifications {
   position: relative;
   display: flex;
-  flex-direction: row;
+  align-items: center;
+  gap: 12px;
   max-height: 100px;
   margin-top: 4px;
   background: var(--notificationPrimaryBg);
@@ -97,26 +98,32 @@ const handleClick = (status: boolean) => {
 .msg {
   font-size: 13px;
   flex: 1;
+  overflow-wrap: anywhere;
 }
 .controls {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   justify-content: center;
   & > div {
     display: flex;
-    flex-direction: row;
+    gap: 8px;
   }
   & .inline-button:not(:last-child) {
-    margin-right: 3px;
+    min-width: 64px;
+    padding: 0 14px;
+    white-space: nowrap;
   }
   & .inline-button {
     display: flex;
     justify-content: center;
     align-items: center;
-    width: 24px;
-    height: 24px;
-    font-size: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-sizing: border-box;
+    min-width: 32px;
+    height: 32px;
+    font-size: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 4px;
   }
   /* The bar is filled with the notification colour, which the text colour is
      chosen to contrast with. */

@@ -226,6 +226,11 @@ export function getNodeAndOffset(
         };
     }
 
+    // Place the caret before the placeholder, never inside the void BR.
+    if (offset === 0 && node instanceof HTMLElement && node.classList.contains(CLASS_NAMES.MU_HARD_LINE_BREAK_SPACE)
+        && node.firstChild instanceof HTMLBRElement)
+        return { node, offset: 0 };
+
     // Chromium can remove the empty hard-break marker during IME cancellation.
     // Inside the remaining synthetic span even offset zero resolves to EOF.
     if (offset === 0 && node instanceof HTMLElement && isContentDOM(node)

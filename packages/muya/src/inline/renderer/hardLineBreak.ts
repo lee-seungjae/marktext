@@ -23,16 +23,18 @@ export default function hardLineBreak(
     const markerContent = marker === '\\'
         ? h(`span.${syntaxClass}.${CLASS_NAMES.MU_REMOVE}`, this.highlight(h, block, start, lineStart, token))
         : marker;
-    const markerNode = h(`span.${spaceClass}`, markerContent);
+    // An empty inline box gives the line height but Chromium paints its
+    // caret on the next line. A BR provides a caret stop without text offsets.
+    const emptyLine = isAtEnd && (lineStart === 0 || block.text[lineStart - 1] === '\n');
+    const markerNode = h(`span.${spaceClass}`, emptyLine ? h('br') : markerContent);
     const indentation = leadingSpaces
         ? [h(`span.${syntaxClass}.${CLASS_NAMES.MU_REMOVE}`, this.highlight(h, block, lineStart + lineBreak.length, end, token))]
         : [];
 
     const newline = renderedText(this.reading, lineBreak, lineStart);
     if (isAtEnd) {
-        const emptyLine = lineStart === 0 || block.text[lineStart - 1] === '\n';
         return [
-            h(`span.${className}${emptyLine ? '.mu-empty-break-line' : ''}`, markerNode),
+            h(`span.${className}`, markerNode),
             h(`span.${CLASS_NAMES.MU_LINE_END}`, [...bands, newline]),
             ...indentation,
         ];

@@ -1,4 +1,5 @@
 import { expect, test } from '../fixtures/muya';
+import { paintedCaretLine } from '../helpers/paintedCaret';
 
 test('each empty line around a hard break has its own height and caret stop', async ({ page }) => {
     await page.evaluate(() => window.__e2e!.rebuildMuya({
@@ -62,4 +63,40 @@ test('two consecutive breaks occupy three lines and accept text in the middle', 
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('y');
     expect(await page.evaluate(() => window.muya!.getMarkdown(true))).toBe('&nbsp;  \ny  \n&nbsp;\n\nc');
+});
+
+test('the painted caret matches the insertion line on both sides of empty breaks', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Checks Chromium native caret painting');
+    test.slow();
+    await page.evaluate(() => window.__e2e!.rebuildMuya({
+        githubFormatting: true, githubParagraphBreaks: true, preferLooseListItem: false, tabSize: 4,
+    }));
+    await page.addStyleTag({
+        content: '.mu-editor, .mu-editor * { caret-color: red !important; caret-animation: manual !important; }',
+    });
+    for (const down of [true, false]) {
+        for (let steps = 1; steps <= 4; steps++) {
+            await page.evaluate((fromTop) => {
+                const m = window.muya!;
+                m.setContent('a\n\n&nbsp;  \n&nbsp;\n\n&nbsp;  \n&nbsp;\n\nc', true);
+                m.domNode.focus();
+                const root = m.editor.scrollPage!;
+                const start = fromTop ? root.firstContentInDescendant() : root.lastContentInDescendant();
+                start!.setCursor(0, 0, true);
+            }, down);
+            for (let i = 0; i < steps; i++)
+                await page.keyboard.press(down ? 'ArrowDown' : 'ArrowUp');
+
+            const row = down ? steps : 5 - steps;
+            const block = page.locator('.mu-content').nth(Math.ceil(row / 2));
+            expect(await paintedCaretLine(page, block)).toBe(row % 2 ? 1 : 2);
+            await page.keyboard.press('x');
+            expect(await block.textContent()).toBe(row % 2 ? 'x\n' : '\nx');
+            const lines = ['a', '&nbsp;', '&nbsp;', '&nbsp;', '&nbsp;', 'c'];
+            lines[row] = 'x';
+            expect(await page.evaluate(() => window.muya!.getMarkdown(true))).toBe(
+                `a\n\n${lines[1]}  \n${lines[2]}\n\n${lines[3]}  \n${lines[4]}\n\nc`,
+            );
+        }
+    }
 });

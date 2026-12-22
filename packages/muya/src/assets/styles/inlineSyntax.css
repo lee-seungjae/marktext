@@ -202,14 +202,6 @@ del.mu-inline-diff-deletion {
     white-space: normal;
 }
 
-/* The arrow is absolutely positioned. Give its otherwise empty line a
-   line box before the block-level trailing newline, without adding text. */
-.mu-empty-break-line::after {
-    display: inline-block;
-
-    content: '';
-}
-
 .mu-hard-line-break-space {
     position: relative;
 }

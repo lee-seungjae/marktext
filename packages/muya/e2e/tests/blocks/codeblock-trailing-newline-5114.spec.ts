@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures/muya';
 import { slowType } from '../helpers/keyboard';
+import { paintedCaretLine } from '../helpers/paintedCaret';
 import { editor } from '../helpers/selectors';
 
 // #5114: Enter at the end of a code block whose text already ended in a newline
@@ -25,43 +26,8 @@ async function codeText(page: Page): Promise<string> {
     return page.locator(editor.codeContent).first().evaluate(el => el.textContent ?? '');
 }
 
-// A collapsed range right after a newline has no client rects, so the painted
-// caret is located in a screenshot instead: glyphs hidden, caret pure red.
-async function caretLine(page: Page): Promise<number | null> {
-    const clip = (await page.locator(editor.codeContent).first().boundingBox())!;
-    const { top, lineHeight } = await codeGeometry(page);
-
-    for (let attempt = 0; attempt < 10; attempt++) {
-        const png = await page.screenshot({ clip, caret: 'initial' });
-        const caretY = await page.evaluate(async (base64) => {
-            const image = new Image();
-            image.src = `data:image/png;base64,${base64}`;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const context = canvas.getContext('2d')!;
-            context.drawImage(image, 0, 0);
-            const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
-            const rows: number[] = [];
-            for (let y = 0; y < height; y++) {
-                for (let x = 0; x < width; x++) {
-                    const i = (y * width + x) * 4;
-                    if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60) {
-                        rows.push(y);
-                        break;
-                    }
-                }
-            }
-            return rows.length ? (rows[0] + rows[rows.length - 1]) / 2 : null;
-        }, png.toString('base64'));
-
-        if (caretY != null)
-            return Math.floor((clip.y + caretY - top) / lineHeight) + 1;
-        await page.waitForTimeout(100);
-    }
-
-    return null;
+function caretLine(page: Page) {
+    return paintedCaretLine(page, page.locator(editor.codeContent).first());
 }
 
 // A new code block re-renders on its first animation frame (the line-number

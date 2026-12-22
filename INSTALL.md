@@ -18,7 +18,7 @@
 
 ## 2. 릴리스 선택과 파일 검증
 
-1. [이 포크의 릴리스 목록](https://github.com/lee-seungjae/marktext/releases)에서 사용자가 지정한 태그를 찾으세요. 지정이 없으면 `v0.24.0-github.6`처럼 `v숫자.숫자.숫자-github.숫자` 형식인 태그 중 가장 최근에 게시된 것을 선택하세요. [GitHub API](https://api.github.com/repos/lee-seungjae/marktext/releases)를 쓸 때는 초안은 제외하고 시험판은 포함하세요. `/releases/latest`는 시험판을 건너뜁니다.
+1. [이 포크의 릴리스 목록](https://github.com/lee-seungjae/marktext/releases)에서 사용자가 지정한 태그를 찾으세요. 지정이 없으면 `v0.24.0-github.6`처럼 `v숫자.숫자.숫자-github.숫자` 형식인 태그 중 해당 운영체제와 CPU용 배포 파일이 있는 가장 최근 릴리스를 선택하세요. [GitHub API](https://api.github.com/repos/lee-seungjae/marktext/releases)를 쓸 때는 초안은 제외하고 시험판은 포함하세요. `/releases/latest`는 시험판을 건너뜁니다.
 2. 앱의 **정보** 창이나 `--version` 출력에서 `-github.숫자`까지 포함한 태그를 확인하세요. 이미 같은 버전이면 재설치 없이 결과를 알려 주세요. `github.6`까지는 원본 버전 번호만 표시되고 **업데이트 확인** 메뉴가 원본 MarkText를 가리킬 수 있습니다. 이 경우 위의 포크 릴리스 목록을 사용하세요.
 3. 선택한 릴리스에서 표의 배포 파일과 `SHA256SUMS.txt`를 새 임시 폴더에 받으세요.
 4. Windows에서는 PowerShell의 `Get-FileHash -Algorithm SHA256`, macOS에서는 `shasum -a 256`으로 배포 파일의 해시를 계산하세요. `SHA256SUMS.txt`에서 파일명이 정확히 일치하는 항목의 해시와 비교하세요. 파일이나 체크섬이 없거나 값이 다르면 열거나 설치하지 말고 중단하세요.

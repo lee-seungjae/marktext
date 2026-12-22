@@ -18,8 +18,8 @@ export function renderMermaid({ target, theme, code }: IMermaidRenderOptions): P
         mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'strict',
-            // GitHub's Markdown viewer uses Mermaid's default layout and these sizing overrides.
-            flowchart: { diagramPadding: 48 },
+            // Mermaid 12's default ELK layout can stretch linked subgraphs into a single row.
+            flowchart: { layout: 'dagre', diagramPadding: 48 },
             gantt: { useWidth: 1200 },
             pie: { useWidth: 1200 },
             sequence: { diagramMarginY: 40 },

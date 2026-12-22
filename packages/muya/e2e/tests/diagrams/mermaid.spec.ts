@@ -47,6 +47,40 @@ test.describe('mermaid diagram', () => {
         }, undefined, { timeout: 15_000 });
     });
 
+    test('stacks linked flowchart groups by default and respects an explicit ELK layout', async ({ page }) => {
+        const graph = [
+            'flowchart LR',
+            '    subgraph First',
+            '        A',
+            '        B',
+            '    end',
+            '    subgraph Second',
+            '        C',
+            '        D',
+            '    end',
+            '    A -->|one| B',
+            '    A -->|two| D',
+            '    C -->|three| D',
+            '    D -->|four| E',
+            '    C -->|five| E',
+        ].join('\n');
+        const markdown = ['---\nconfig:\n  layout: elk\n---\n', '']
+            .map(config => `\`\`\`mermaid\n${config}${graph}\n\`\`\``).join('\n\n');
+        await page.evaluate((text) => { window.muya!.setContent(text); }, markdown);
+        const previews = page.locator(`${editor.diagramPreview} svg`);
+        await expect(previews.locator('g.cluster')).toHaveCount(4, { timeout: 20_000 });
+
+        const layouts = await previews.evaluateAll(svgs => svgs.map((svg) => {
+            const groups = [...svg.querySelectorAll('g.cluster')];
+            const bounds = (label: string) => groups.find(group => group.textContent?.trim() === label)!.getBoundingClientRect();
+            const first = bounds('First');
+            const second = bounds('Second');
+            return { sideBySide: first.right < second.left, stacked: second.bottom < first.top };
+        }));
+        expect(layouts[0].sideBySide).toBe(true);
+        expect(layouts[1].stacked).toBe(true);
+    });
+
     test('matches GitHub node order and edge routing around a flowchart cycle', async ({ page }) => {
         // The E–F cycle put D on the opposite side of the graph in Mermaid 12.2.
         const markdown = [

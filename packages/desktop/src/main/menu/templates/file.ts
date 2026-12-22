@@ -56,6 +56,7 @@ export default function(
   ]
 
   const fileMenu: MenuItemConstructorOptions = {
+    id: 'fileMenu',
     label: t('menu.file.file'),
     submenu
   }

@@ -69,6 +69,7 @@ export default function(): MenuItemConstructorOptions {
   ]
 
   const helpMenu: MenuItemConstructorOptions = {
+    id: 'helpMenu',
     label: t('menu.help.help'),
     role: 'help',
     submenu

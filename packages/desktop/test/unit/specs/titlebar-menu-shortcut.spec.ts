@@ -44,13 +44,46 @@ it('opens the same Korean application menu with F10 as with the Windows hamburge
   const button = root.querySelector<HTMLButtonElement>('.frameless-titlebar-menu')
   expect(button?.getAttribute('aria-keyshortcuts')).toBe('F10')
   button?.click()
-  expect(popup).toHaveBeenCalledTimes(1)
+  expect(popup).toHaveBeenCalledExactlyOnceWith({ x: 23, y: 20 })
   expect(press().defaultPrevented).toBe(true)
   expect(popup).toHaveBeenCalledTimes(2)
   expect(popup.mock.calls[1]).toEqual(popup.mock.calls[0])
   app?.unmount()
   app = undefined
   expect(press().defaultPrevented).toBe(false)
+})
+
+it.each([
+  ['F', 'ㄹ', 'fileMenu'],
+  ['E', 'ㄷ', 'editMenu'],
+  ['P', 'ㅔ', 'paragraphMenuEntry'],
+  ['O', 'ㅐ', 'formatMenuItem'],
+  ['W', 'ㅈ', 'windowMenu'],
+  ['T', 'ㅅ', 'themeMenu'],
+  ['V', 'ㅍ', 'viewMenu'],
+  ['H', 'ㅗ', 'helpMenu']
+])('opens Alt+%s directly with Latin and Korean input', (letter, hangul, submenu) => {
+  const { popup } = mount()
+  for (const key of [letter.toLowerCase(), letter, hangul]) {
+    const event = press({ key, code: 'Key' + letter, altKey: true })
+    expect(event.defaultPrevented).toBe(true)
+    expect(popup).toHaveBeenCalledExactlyOnceWith({ x: 23, y: 20, submenu })
+    popup.mockClear()
+  }
+})
+
+const altF = { key: 'f', code: 'KeyF', altKey: true }
+
+it('preserves other shortcuts, AltGr and IME processing', () => {
+  const { popup } = mount()
+  for (const options of [
+    { key: 'F4', code: 'F4' }, { key: 'x', code: 'KeyX' }, { altKey: false },
+    { key: 'e', code: 'KeyE', ctrlKey: true }, { shiftKey: true }, { metaKey: true },
+    { modifierAltGraph: true }, { repeat: true }, { isComposing: true }, { key: 'Process' }
+  ]) {
+    expect(press({ ...altF, ...options }).defaultPrevented).toBe(false)
+  }
+  expect(popup).not.toHaveBeenCalled()
 })
 
 it('leaves modified keys, composition, repeats and the native menu alone', async() => {
@@ -64,11 +97,13 @@ it('leaves modified keys, composition, repeats and the native menu alone', async
   titleBarStyle.value = 'native'
   await nextTick()
   expect(press().defaultPrevented).toBe(false)
+  expect(press(altF).defaultPrevented).toBe(false)
   expect(popup).not.toHaveBeenCalled()
 })
 
-it.each(['darwin', 'linux'])('leaves F10 alone on %s', (platform) => {
+it.each(['darwin', 'linux'])('leaves menu keys alone on %s', (platform) => {
   const { popup } = mount(platform)
   expect(press().defaultPrevented).toBe(false)
+  expect(press(altF).defaultPrevented).toBe(false)
   expect(popup).not.toHaveBeenCalled()
 })

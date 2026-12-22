@@ -57,7 +57,7 @@
           aria-haspopup="menu"
           :aria-label="t('titleBar.applicationMenu')"
           :aria-keyshortcuts="platform === 'win32' ? 'F10' : undefined"
-          @click.stop="openApplicationMenu"
+          @click.stop="openApplicationMenu()"
         >
           <span class="text-center-vertical">&#9776;</span>
         </button>
@@ -159,6 +159,7 @@ import { ArrowRight } from '@element-plus/icons-vue'
 import IconTooltip from '@/components/iconTooltip/index.vue'
 import DocumentStatistics from './documentStatistics.vue'
 import type { FileWordCount } from '@shared/types/files'
+import type { ApplicationMenuId } from '@shared/types/menu'
 
 interface ProjectInfo {
   name?: string
@@ -250,17 +251,39 @@ const handleMinimizeClick = () => {
   window.electron.windowControl.minimize()
 }
 
-const openApplicationMenu = () => {
-  window.electron.windowControl.popupApplicationMenu({ x: 23, y: 20 })
+const menuAccessKeys = new Map<string, ApplicationMenuId>([
+  ['KeyF', 'fileMenu'],
+  ['KeyE', 'editMenu'],
+  ['KeyP', 'paragraphMenuEntry'],
+  ['KeyO', 'formatMenuItem'],
+  ['KeyW', 'windowMenu'],
+  ['KeyT', 'themeMenu'],
+  ['KeyV', 'viewMenu'],
+  ['KeyH', 'helpMenu']
+])
+
+const openApplicationMenu = (submenu?: ApplicationMenuId) => {
+  window.electron.windowControl.popupApplicationMenu({ x: 23, y: 20, submenu })
 }
 
 const handleMenuKeydown = (event: KeyboardEvent) => {
-  if (event.key !== 'F10' || event.defaultPrevented || event.repeat || event.isComposing) return
-  if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229) return
+  if (event.ctrlKey || event.shiftKey || event.metaKey || event.getModifierState('AltGraph')) return
+
+  let submenu: ApplicationMenuId | undefined
+  if (event.altKey) {
+    if (event.key.length > 1) return
+    // Respect Latin keyboard layouts and fall back to the physical key for Hangul.
+    const code = /^[a-z]$/i.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code
+    submenu = menuAccessKeys.get(code)
+    if (!submenu) return
+  } else if (event.key !== 'F10') {
+    return
+  }
 
   event.preventDefault()
   event.stopPropagation()
-  openApplicationMenu()
+  openApplicationMenu(submenu)
 }
 
 watchEffect((onCleanup) => {

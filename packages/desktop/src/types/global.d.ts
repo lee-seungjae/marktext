@@ -10,7 +10,7 @@ import type {
   SaveDialogRequest,
   ClipboardImageWriteOptions
 } from '@shared/types/ipc'
-import type { MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
+import type { ApplicationMenuPopupOptions, MenuTemplate, MenuPopupPosition } from '@shared/types/menu'
 import type { SerializedStat } from '@shared/types/files'
 
 declare global {
@@ -79,7 +79,7 @@ declare global {
     isMaximized(): Promise<boolean>
     isFullScreen(): Promise<boolean>
     popupMenu(template: MenuTemplate, position?: MenuPopupPosition): void
-    popupApplicationMenu(position?: MenuPopupPosition): void
+    popupApplicationMenu(options?: ApplicationMenuPopupOptions): void
   }
 
   interface ElectronAPI {

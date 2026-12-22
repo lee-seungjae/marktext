@@ -618,8 +618,25 @@ test('typing after Shift+Left in a new task stays in its empty label', async() =
   }
 })
 
+test('Enter after deleting a parent label opens a paragraph and promotes its children', async() => {
+  const { app, page, filePath } = await launchWithMarkdown('- alpha\n  - bravo\n- delta\n')
+  try {
+    const labels = page.locator('.mu-container .mu-paragraph-content')
+    await labels.first().click()
+    for (const key of ['End', 'Shift+Home', 'Backspace', 'Enter']) await page.keyboard.press(key)
+    await expect(labels).toHaveText(['', 'bravo', 'delta'])
+    await expect(page.locator('.mu-container li li')).toHaveCount(0)
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('x')
+    await expect(labels).toHaveText(['x', 'bravo', 'delta'])
+    await clickMenuById(app, 'fileSaveMenuItem')
+    await expect.poll(() => readFileSync(filePath, 'utf8').replaceAll('\r', '')).toBe('x\n\n- bravo\n- delta\n')
+  } finally {
+    await app.close()
+  }
+})
+
 for (const [kind, child, keys, expected] of [
-  ['deleted label', '  - bravo', ['Shift+Home', 'Backspace'], 'x'],
   ['whole label', '  > quote', ['Shift+Home'], 'x'],
   ['label suffix', '\n      code', ['Shift+ArrowLeft', 'Shift+ArrowLeft'], 'alpx']
 ] as const) {

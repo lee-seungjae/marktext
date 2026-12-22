@@ -18,6 +18,11 @@ export function renderMermaid({ target, theme, code }: IMermaidRenderOptions): P
         mermaid.initialize({
             startOnLoad: false,
             securityLevel: 'strict',
+            // GitHub's Markdown viewer uses Mermaid's default layout and these sizing overrides.
+            flowchart: { diagramPadding: 48 },
+            gantt: { useWidth: 1200 },
+            pie: { useWidth: 1200 },
+            sequence: { diagramMarginY: 40 },
             // Muya accepts theme strings; Mermaid falls back for unrecognized names.
             theme: theme as MermaidConfig['theme'],
         });

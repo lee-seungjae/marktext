@@ -11,6 +11,8 @@ overrides:
   'esbuild@>=0.27.0 <0.28.1': '0.28.1'
   # Electron 45 needs an ABI mapping newer than rebuild's locked dependency.
   '@electron/rebuild>node-abi': '4.40.0'
+  # Match GitHub's Markdown viewer. ELK patch releases can change edge routing.
+  'mermaid@12.3.0>elkjs': '0.12.1'
 
 allowBuilds:
   ced: true

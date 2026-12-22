@@ -47,6 +47,42 @@ test.describe('mermaid diagram', () => {
         }, undefined, { timeout: 15_000 });
     });
 
+    test('matches GitHub node order and edge routing around a flowchart cycle', async ({ page }) => {
+        // The E–F cycle put D on the opposite side of the graph in Mermaid 12.2.
+        const markdown = [
+            '```mermaid',
+            'flowchart TD',
+            ' A --> B',
+            ' A --> C',
+            ' B --> C',
+            ' B --> D',
+            ' C --> E',
+            ' E --> F',
+            ' F --> E',
+            ' D --> F',
+            '```',
+        ].join('\n');
+        await page.evaluate((text) => { window.muya!.setContent(text); }, markdown);
+
+        const svg = page.locator(`${editor.diagramPreview} svg`);
+        await expect(svg.locator('g.node')).toHaveCount(6, { timeout: 15_000 });
+        const layout = await svg.evaluate((root: SVGSVGElement) => {
+            const nodes = [...root.querySelectorAll('g.node')];
+            const x = (label: string) => nodes.find(node => node.textContent?.trim() === label)!.getBoundingClientRect().x;
+            const edge = root.querySelector<SVGPathElement>('path[data-id="L_D_F_0"]')!;
+            return {
+                padding: root.getBBox().x - root.viewBox.baseVal.x,
+                d: x('D'),
+                e: x('E'),
+                start: edge.getPointAtLength(0).x,
+                end: edge.getPointAtLength(edge.getTotalLength()).x,
+            };
+        });
+        expect(layout.padding).toBeCloseTo(48);
+        expect(layout.e).toBeLessThan(layout.d);
+        expect(layout.end).toBeLessThan(layout.start);
+    });
+
     test('mermaid diagram round-trips through getMarkdown', async ({ page }) => {
         await page.evaluate((text) => {
             window.muya!.setContent([{

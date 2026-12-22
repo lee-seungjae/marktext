@@ -6,7 +6,7 @@ import type { ProjectRootsSnapshot, ProjectTreeEvent, SidebarMoveRequest, Sideba
 
 import type { IKeyboardLayoutInfo, IKeyboardMapping } from 'native-keymap'
 import type { TabOptions, SidebarOpenOptions, PageOptions, ExportType, SerializedStat, LineEnding, FileChangeDetail, PandocExportPayload } from './files'
-import type { ApplicationMenuEntry, ApplicationMenuId, MenuTemplate, MenuPopupPosition } from './menu'
+import type { ApplicationMenuPopupOptions, MenuTemplate, MenuPopupPosition } from './menu'
 import type { PandocCommandInfo } from './pandoc'
 
 export interface SaveDialogRequest {
@@ -87,8 +87,6 @@ export interface IpcInvokeChannels extends StateIpcInvokeChannels {
     ret: { defaultKeybindings: Map<string, string>; userKeybindings: Map<string, string> }
   }
   'mt::keybinding-save-user-keybindings': { args: [bindings: unknown]; ret: boolean }
-  'mt::menu::application-items': { args: []; ret: ApplicationMenuEntry[] }
-  'mt::menu::popup-submenu': { args: [id: ApplicationMenuId, position: MenuPopupPosition]; ret: void }
   'mt::pandoc::command': { args: []; ret: PandocCommandInfo }
   'mt::paths::is-image': { args: [path: string]; ret: boolean }
   'mt::rg::start': { args: [req: unknown]; ret: { searchId: string } }
@@ -150,7 +148,7 @@ export interface IpcSendChannels {
   'mt::keybinding-debug-dump-keyboard-info': []
   'mt::make-screenshot': []
   'mt::menu::popup': [template: MenuTemplate, position?: MenuPopupPosition]
-  'mt::menu::popup-application': [position?: MenuPopupPosition]
+  'mt::menu::popup-application': [options?: ApplicationMenuPopupOptions]
   'mt::open-file': [filePath: string, options?: SidebarOpenOptions]
   'mt::open-file-by-window-id': [windowId: number, filePath: string, options?: unknown]
   'mt::open-directory-by-window-id': [windowId: number, dirPath: string]

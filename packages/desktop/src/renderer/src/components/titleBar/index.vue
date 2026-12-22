@@ -57,17 +57,10 @@
           aria-haspopup="menu"
           :aria-label="t('titleBar.applicationMenu')"
           :aria-keyshortcuts="platform === 'win32' ? 'F10' : undefined"
-          :aria-expanded="menuFocus ? true : undefined"
-          @click.stop="openApplicationMenu"
+          @click.stop="openApplicationMenu()"
         >
           <span class="text-center-vertical">&#9776;</span>
         </button>
-        <application-menu
-          v-if="menuFocus && showCustomTitleBar"
-          :focus-id="menuFocus"
-          @focus-item="menuFocus = $event"
-          @close="menuFocus = null"
-        />
         <document-statistics
           v-if="wordCount"
           :pathname="pathname"
@@ -165,9 +158,8 @@ import { useI18n } from 'vue-i18n'
 import { ArrowRight } from '@element-plus/icons-vue'
 import IconTooltip from '@/components/iconTooltip/index.vue'
 import DocumentStatistics from './documentStatistics.vue'
-import ApplicationMenu from './applicationMenu.vue'
 import type { FileWordCount } from '@shared/types/files'
-import { menuAccessKeys, type ApplicationMenuId } from '@shared/types/menu'
+import type { ApplicationMenuId } from '@shared/types/menu'
 
 interface ProjectInfo {
   name?: string
@@ -259,12 +251,19 @@ const handleMinimizeClick = () => {
   window.electron.windowControl.minimize()
 }
 
-const menuFocus = ref<ApplicationMenuId | null>(null)
-const accessKeys = new Map<string, ApplicationMenuId>(Object.entries(menuAccessKeys))
+const menuAccessKeys = new Map<string, ApplicationMenuId>([
+  ['KeyF', 'fileMenu'],
+  ['KeyE', 'editMenu'],
+  ['KeyP', 'paragraphMenuEntry'],
+  ['KeyO', 'formatMenuItem'],
+  ['KeyW', 'windowMenu'],
+  ['KeyT', 'themeMenu'],
+  ['KeyV', 'viewMenu'],
+  ['KeyH', 'helpMenu']
+])
 
-const openApplicationMenu = () => {
-  menuFocus.value = null
-  window.electron.windowControl.popupApplicationMenu({ x: 23, y: 20 })
+const openApplicationMenu = (submenu?: ApplicationMenuId) => {
+  window.electron.windowControl.popupApplicationMenu({ x: 23, y: 20, submenu })
 }
 
 const handleMenuKeydown = (event: KeyboardEvent) => {
@@ -276,7 +275,7 @@ const handleMenuKeydown = (event: KeyboardEvent) => {
     if (event.key.length > 1) return
     // Respect Latin keyboard layouts and fall back to the physical key for Hangul.
     const code = /^[a-z]$/i.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code
-    submenu = accessKeys.get(code)
+    submenu = menuAccessKeys.get(code)
     if (!submenu) return
   } else if (event.key !== 'F10') {
     return
@@ -284,17 +283,13 @@ const handleMenuKeydown = (event: KeyboardEvent) => {
 
   event.preventDefault()
   event.stopPropagation()
-  if (submenu) menuFocus.value = submenu
-  else openApplicationMenu()
+  openApplicationMenu(submenu)
 }
 
 watchEffect((onCleanup) => {
   if (props.platform !== 'win32' || !showCustomTitleBar.value) return
   window.addEventListener('keydown', handleMenuKeydown, true)
-  onCleanup(() => {
-    window.removeEventListener('keydown', handleMenuKeydown, true)
-    menuFocus.value = null
-  })
+  onCleanup(() => window.removeEventListener('keydown', handleMenuKeydown, true))
 })
 
 const rename = () => {

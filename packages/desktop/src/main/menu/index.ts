@@ -1,5 +1,4 @@
 import { applyReadingMenu } from './readingMode'
-import { registerMenuAccessKeys } from './accessKeys'
 import path from 'path'
 import { app, Menu, ipcMain, BrowserWindow } from 'electron'
 import log from 'electron-log'
@@ -404,9 +403,6 @@ class AppMenu {
   }
 
   _listenForIpcMain(): void {
-    if (isWindows) {
-      registerMenuAccessKeys((windowId) => this.windowMenus.get(windowId)?.menu)
-    }
     ipcMain.on('mt::update-document-mode', (event, readOnly: boolean, hasDocument = true) => {
       const win = BrowserWindow.fromWebContents(event.sender)
       if (!win) return

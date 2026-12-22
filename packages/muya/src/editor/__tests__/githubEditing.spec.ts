@@ -80,25 +80,29 @@ describe('editing GitHub documents', () => {
         ['```가나\nbody\n```\n', 'language-input'],
         ['```\n가나\n```\n', 'codeblock.content'],
         ['| 가나 |\n| --- |\n| text |\n', 'table.cell.content'],
-    ])('preserves selected text on IME cancellation in %s', (source, name) => {
-        const muya = boot(source);
-        const first = muya.editor.scrollPage!.firstContentInDescendant()!;
-        const block = first.blockName === name ? first : first.nextContentInContext()!;
-        expect(block.blockName).toBe(name);
+    ])('deletes selected text at IME start in %s', (source, name) => {
         for (const data of ['', '한']) {
+            const muya = boot(source);
+            const first = muya.editor.scrollPage!.firstContentInDescendant()!;
+            const block = first.blockName === name ? first : first.nextContentInContext()!;
+            expect(block.blockName).toBe(name);
             block.setCursor(0, 1, true);
             block.domNode!.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
             expect(document.getSelection()?.isCollapsed).toBe(true);
+            expect(block.text).toBe('나');
+            expect(muya.getMarkdown(true)).not.toContain('가나');
             const commit = new CompositionEvent('compositionend', { data, bubbles: true });
             // happy-dom omits CompositionEvent.data.
             Object.defineProperty(commit, 'data', { value: data });
             block.domNode!.dispatchEvent(commit);
             muya.flush();
-            const expected = data ? '한나' : '가나';
+            const expected = `${data}나`;
             expect(block.text).toBe(expected);
             expect(muya.getMarkdown(true)).toContain(expected);
             if (name === 'language-input')
                 expect(block.parent!.getState()).toMatchObject({ meta: { lang: expected } });
+            muya.undo();
+            expect(muya.getMarkdown(true)).toContain('가나');
         }
     });
 

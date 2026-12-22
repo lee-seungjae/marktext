@@ -11,6 +11,7 @@ import { fromEvent, merge } from 'rxjs';
 import { registerBlocks } from '../block';
 import { ScrollPage } from '../block/scrollPage';
 import Clipboard from '../clipboard';
+import { cutSelection, insertTextAtCursor } from '../clipboard/cut';
 import { CLASS_NAMES, isFirefox } from '../config';
 import History from '../history';
 import InlineEngine from '../inline';
@@ -290,7 +291,7 @@ export class Editor {
     private _activeContentBlock: Nullable<Content> = null;
     private _inputSelection: Nullable<TSelectionState> | undefined;
     private _isComposing = false;
-    private _rangeComposition: { selection: TSelectionState; revision: number; cell?: Content } | null = null;
+    private _compositionTarget: { revision: number; deleted: boolean; blockedCell?: Content } | null = null;
 
     constructor(private _muya: Muya) {
         const state = _muya.options.json || _muya.options.markdown || '';
@@ -431,21 +432,41 @@ export class Editor {
         this._normalizeTextStart();
         this._inputSelection = this.selection.getSelectionState();
         this._isComposing = true;
-        const range = this.selection.getTextSelection();
-        if (this._inputSelection && this.selection.table.hasSelection && this._muya.canMutate) {
-            // Give the IME a temporary native caret. Discard its DOM edits
-            // and apply only the committed text to the original rectangle.
-            const cell = this.selection.table.enterCell();
-            if (cell)
-                this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision, cell };
+        const { table } = this.selection;
+        if (!this._inputSelection || !this._muya.canMutate)
+            return;
+        if (table.hasSelection && !table.isSingleCellSelected()) {
+            // Multiple cells do not accept typing. Keep native IME edits
+            // inside one disposable cell view until the rectangle is restored.
+            const blockedCell = table.enterCell();
+            if (blockedCell)
+                this._compositionTarget = { revision: this.jsonState.revision, deleted: false, blockedCell };
+            return;
         }
-        else if (this._inputSelection && range && document.getSelection()?.isCollapsed === false
-            && this._muya.canMutate) {
-            // Chromium can delete selected text and detach intervening blocks
-            // before composition ends, even when the user cancels the IME.
-            this._rangeComposition = { selection: this._inputSelection, revision: this.jsonState.revision };
-            this._placeCompositionCaret();
-        }
+        if (!table.hasSelection && (!this.selection.getTextSelection() || document.getSelection()?.isCollapsed !== false))
+            return;
+
+        // Cut in the model before Chromium edits the DOM. The IME now owns
+        // only the preedit at a single caret, never the intervening blocks.
+        this.transactions.flush();
+        const before = this.jsonState.revision;
+        this.history.cutoff();
+        this.transact(() => {
+            if (table.hasSelection) {
+                const cell = table.enterCell();
+                if (cell) {
+                    cell.text = '';
+                    cell.setCursor(0, 0, true);
+                }
+            }
+            else {
+                cutSelection(this.clipboard);
+            }
+        }, false, this._inputSelection);
+        this._inputSelection = this.selection.getSelectionState();
+        const { revision } = this.jsonState;
+        this._compositionTarget = { revision, deleted: before !== revision };
+        this._placeCompositionCaret();
     }
 
     private _placeCompositionCaret() {
@@ -453,23 +474,15 @@ export class Editor {
         if (!native?.rangeCount)
             return;
         // Chromium may never send compositionend in hidden source or at a
-        // content boundary after an image. Use text in an endpoint block
-        // because only those blocks are restored when composition ends.
-        const { startContainer, endContainer } = native.getRangeAt(0);
+        // content boundary after an image. Keep the native caret in visible text.
+        const { startContainer } = native.getRangeAt(0);
         const hidden = (node: Node) => node.parentElement?.closest(`.${CLASS_NAMES.MU_HIDE}`);
-        const useEnd = hidden(startContainer);
-        const target = useEnd ? endContainer : startContainer;
-        if (hidden(target) || target === findContentDOM(target)) {
-            const text = findContentDOM(target)?.querySelector('.mu-plain-text')?.firstChild;
-            if (text instanceof Text && text.length && !hidden(text)) {
+        const content = findContentDOM(startContainer);
+        if (hidden(startContainer) || startContainer === content) {
+            const text = content?.querySelector('.mu-plain-text')?.firstChild;
+            if (text instanceof Text && text.length && !hidden(text))
                 native.collapse(text, text.length);
-                return;
-            }
         }
-        if (useEnd)
-            native.collapseToEnd();
-        else
-            native.collapseToStart();
     }
 
     private _dispatchEvents() {
@@ -515,19 +528,17 @@ export class Editor {
         }, true);
 
         const eventHandler = (event: Event) => {
-            if (this._rangeComposition) {
+            if (this._compositionTarget) {
                 if (event.type === 'compositionend') {
-                    const { selection, revision, cell } = this._rangeComposition;
-                    this._rangeComposition = null;
+                    const { revision, deleted, blockedCell } = this._compositionTarget;
                     if (revision !== this.jsonState.revision || this._muya.isReadOnly)
                         return;
-                    cell?.update();
-                    this._restoreSelection(selection);
-                    if (event instanceof CompositionEvent && event.data) {
-                        if (cell)
-                            this.selection.table.replaceSingleCell(event.data);
-                        else
-                            this.clipboard.replaceSelectionWithText(event.data);
+                    blockedCell?.update();
+                    this._restoreSelection(this._inputSelection ?? null);
+                    if (!blockedCell && event instanceof CompositionEvent && event.data) {
+                        if (deleted)
+                            this.history.continueComposition();
+                        insertTextAtCursor(this.clipboard, event.data);
                     }
                 }
                 return;
@@ -596,12 +607,16 @@ export class Editor {
                 ? this._inputSelection
                 : this.selection.getSelectionState();
             try {
-                const isolated = isTabKey(event) || isIndentShortcut(event) || !!this._rangeComposition?.cell;
+                const isolated = isTabKey(event) || isIndentShortcut(event);
                 this.transact(() => eventHandler(event), isolated, selection);
             }
             finally {
-                if (event.type === 'compositionend')
+                if (event.type === 'compositionend') {
+                    if (this._compositionTarget)
+                        this.history.cutoff();
+                    this._compositionTarget = null;
                     this._isComposing = false;
+                }
                 if (consumesInput && !this._isComposing) {
                     this._inputSelection = undefined;
                     this.selection.notify();
@@ -852,7 +867,7 @@ export class Editor {
             this.selection.clear();
             this._inputSelection = undefined;
             this._isComposing = false;
-            this._rangeComposition = null;
+            this._compositionTarget = null;
             this.jsonState.setContent(content);
             this.scrollPage!.updateState(this.jsonState.getState());
             this.history.clear();

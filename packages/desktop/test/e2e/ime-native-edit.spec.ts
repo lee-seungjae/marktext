@@ -29,7 +29,7 @@ for (const key of ['Enter', 'Shift+Enter', 'Backspace', 'Delete']) {
 }
 
 for (const boundary of ['hidden tags', 'trailing image']) {
-  test('IME cancellation restores a backward selection at ' + boundary, async() => {
+  test('IME cancellation leaves a caret after deleting a backward selection at ' + boundary, async() => {
     const source = boundary === 'hidden tags'
       ? '9) <u>사아</u>\n   - 자차\n   - <u>거너</u>\n'
       : '9) 가나 ![sample](missing.png)\n   - [x] 다라\n   - 커터\n'
@@ -52,9 +52,7 @@ for (const boundary of ['hidden tags', 'trailing image']) {
       await session.send('Input.imeSetComposition', { text: '하', selectionStart: 1, selectionEnd: 1 })
       await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
       await session.detach()
-      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain(
-        boundary === 'hidden tags' ? '자차' : '다라'
-      )
+      expect(await page.evaluate(() => window.getSelection()?.isCollapsed)).toBe(true)
       await page.keyboard.press('x')
       await clickMenuById(app, 'fileSaveMenuItem')
       await expect.poll(() => readFileSync(filePath, 'utf8')).toContain(

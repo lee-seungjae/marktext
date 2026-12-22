@@ -49,6 +49,9 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'ca
           expected = source.replace(mode === 'compose-single' ? '다섯' : '다섯\n  - 여섯', '한')
         } else {
           await compose('')
+          await expect(paragraphs.nth(2)).toHaveText('')
+          await press('x')
+          expected = source.replace(mode === 'cancel-single' ? '다섯' : '다섯\n  - 여섯', 'x')
         }
         await session.detach()
       } else if (mode === 'refill') {
@@ -83,8 +86,17 @@ for (const mode of ['join', 'replace', 'paste', 'refill', 'copy', 'compose', 'ca
       await check(expected)
       if (expected !== source) {
         await clickMenuById(app, 'undoMenuItem')
+        if (mode.startsWith('cancel')) {
+          // Typing after cancellation is a separate edit from the deletion.
+          await expect(paragraphs.nth(2)).toHaveText('')
+          await clickMenuById(app, 'undoMenuItem')
+        }
         await check(source)
         await clickMenuById(app, 'redoMenuItem')
+        if (mode.startsWith('cancel')) {
+          await expect(paragraphs.nth(2)).toHaveText('')
+          await clickMenuById(app, 'redoMenuItem')
+        }
         await check(expected)
       }
     } finally {

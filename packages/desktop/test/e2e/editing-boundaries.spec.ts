@@ -1,7 +1,7 @@
 import type { Muya } from '@muyajs/core'
 import type { Page } from 'playwright'
 import { expect, test } from '@playwright/test'
-import { launchWithMarkdown } from './helpers'
+import { clickMenuById, launchWithMarkdown, sendIpcToRenderer } from './helpers'
 
 const state = (page: Page) => page.locator('.mu-content').first().evaluate(node => {
   const { muya } = (node as HTMLElement & { __MUYA_BLOCK__: { muya: Muya } }).__MUYA_BLOCK__
@@ -150,3 +150,95 @@ for (const [label, source] of [
     }
   })
 }
+
+for (const mode of ['partial', 'whole', 'forward', 'backward', 'all', 'cell']) {
+  test('IME removes selected text before commit — ' + mode, async() => {
+    const multi = ['forward', 'backward', 'all'].includes(mode)
+    const whole = mode === 'whole' || mode === 'all'
+    const cell = mode === 'cell'
+    const source = cell ? '| alpha bravo charlie | b |\n| --- | --- |\n| c | d |'
+      : multi ? 'alpha bravo\n\nmiddle\n\ndelta charlie' : 'alpha bravo charlie'
+    const { app, page } = await launchWithMarkdown(source + '\n')
+    try {
+      const blocks = page.locator(cell ? '.mu-table-cell-content' : '.mu-paragraph-content')
+      await blocks.first().click()
+      if (mode === 'all') {
+        // The first invocation selects the paragraph, the second the document.
+        await sendIpcToRenderer(app, 'mt::editor-edit-action', 'selectAll')
+        await expect.poll(async() => (await state(page)).selection).toBe('alpha bravo')
+        await sendIpcToRenderer(app, 'mt::editor-edit-action', 'selectAll')
+        await expect.poll(async() => (await state(page)).selection).toContain('delta charlie')
+      } else {
+        await blocks.evaluateAll((nodes, mode) => {
+          const leaf = (node: Element) => document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()!
+          const a = leaf(nodes[0])
+          const b = leaf(mode === 'cell' ? nodes[0] : nodes[nodes.length - 1])
+          const start = mode === 'whole' ? 0 : 6
+          const end = mode === 'whole' ? 19 : a === b ? 11 : 5
+          if (mode === 'backward') window.getSelection()!.setBaseAndExtent(b, end, a, start)
+          else window.getSelection()!.setBaseAndExtent(a, start, b, end)
+          document.dispatchEvent(new Event('selectionchange'))
+        }, mode)
+      }
+      const ime = await page.context().newCDPSession(page)
+      const compose = (text: string) => ime.send('Input.imeSetComposition', {
+        text, selectionStart: text.length, selectionEnd: text.length
+      })
+      const result = (s: string) => whole ? s : 'alpha ' + s + ' charlie'
+      const offset = whole ? 0 : 6
+      await compose('하')
+      await expect(blocks.first()).toHaveText(result('하'))
+      await expect(blocks).toHaveCount(cell ? 4 : 1)
+      expect((await state(page)).md).not.toContain('bravo')
+      if (mode === 'partial') {
+        // Hold the preedit beyond the ordinary typing undo group.
+        await page.waitForTimeout(1100)
+      }
+      await ime.send('Input.insertText', { text: '한' })
+      await expectCaret(page, result('한'), offset + 1)
+      await expect(blocks.first()).toHaveText(result('한'))
+      await clickMenuById(app, 'undoMenuItem')
+      await expect.poll(async() => (await state(page)).md).toContain('bravo')
+      await expect(blocks).toHaveCount(cell ? 4 : multi ? 3 : 1)
+      await clickMenuById(app, 'redoMenuItem')
+      await expectCaret(page, result('한'), offset + 1)
+      await compose('그')
+      await ime.send('Input.insertText', { text: '글' })
+      await page.keyboard.press('x')
+      await expectCaret(page, result('한글x'), offset + 3)
+      expect((await state(page)).md).toContain(result('한글x'))
+    } finally {
+      await app.close()
+    }
+  })
+}
+
+test('IME cancellation leaves the deleted range empty for the next syllables', async() => {
+  const { app, page } = await launchWithMarkdown('alpha bravo charlie\n')
+  try {
+    const p = page.locator('.mu-paragraph-content').first()
+    await p.click()
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight')
+    for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowRight')
+    expect((await state(page)).selection).toBe('bravo')
+    const ime = await page.context().newCDPSession(page)
+    const compose = (text: string) => ime.send('Input.imeSetComposition', {
+      text, selectionStart: text.length, selectionEnd: text.length
+    })
+    await compose('하')
+    await expect(p).toHaveText('alpha 하 charlie')
+    await compose('')
+    await expectCaret(page, 'alpha  charlie', 6)
+    expect((await state(page)).md).toBe('alpha  charlie\n')
+    await compose('하')
+    await ime.send('Input.insertText', { text: '한' })
+    await compose('그')
+    await ime.send('Input.insertText', { text: '글' })
+    await page.keyboard.press('x')
+    await expectCaret(page, 'alpha 한글x charlie', 9)
+    expect((await state(page)).md).toBe('alpha 한글x charlie\n')
+  } finally {
+    await app.close()
+  }
+})

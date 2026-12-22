@@ -188,6 +188,13 @@ class History {
             this._nextSelection = copySelectionState(selection);
     }
 
+    // A preedit can outlast the typing delay. The editor verifies the
+    // deletion revision before continuing its undo group at the same caret.
+    continueComposition() {
+        if (this._lastRecorded)
+            this._lastRecorded = Date.now();
+    }
+
     markInputBoundary(inputType: string, data: Nullable<string>): void {
         const kind = classifyInputKind(inputType);
         if (kind == null)

@@ -28,9 +28,13 @@ test('table selection supports typing, IME cancellation and Select All escalatio
         selectionEnd: text.length
       })
     await compose('ㅎ')
+    await expect(cells.first()).toHaveText('ㅎ')
     await compose('')
-    await expect(selected).toHaveCount(1)
-    await expect(cells.first()).toHaveText('xy')
+    await expect(selected).toHaveCount(0)
+    await expect(cells.first()).toHaveText('')
+    await page.keyboard.press('z')
+    await expect(cells.first()).toHaveText('z')
+    await selectAll()
     await compose('ㅎ')
     await ime.send('Input.insertText', { text: '한' })
     await expect(cells.first()).toHaveText('한')
@@ -352,7 +356,7 @@ test('typing after Shift+Right at an empty paragraph before a table preserves bo
   }
 })
 
-test('IME replaces a backward range starting at a hidden table break only on commit', async() => {
+test('IME replaces a backward range starting at a hidden table break at composition start', async() => {
   const source = 'before\n\n' + markdown.replace('alpha', '<br/>alpha') + '\ntail\n'
   const { app, page, filePath } = await launchWithMarkdown(source)
   try {
@@ -373,8 +377,10 @@ test('IME replaces a backward range starting at a hidden table break only on com
       }
       if (cancel) {
         await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
-        await expect(cells).toHaveCount(4)
+        await expect(cells).toHaveCount(0)
         await expect(tail).toHaveText('tail')
+        await clickMenuById(app, 'undoMenuItem')
+        await expect(cells).toHaveCount(4)
         await page.keyboard.press('ArrowRight')
       } else {
         await session.send('Input.insertText', { text: '한' })

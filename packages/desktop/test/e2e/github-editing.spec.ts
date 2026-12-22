@@ -453,7 +453,7 @@ test('code language commits IME text once and keeps focus after composition', as
   }
 })
 
-test('IME replaces code through a following paragraph only on commit', async() => {
+test('IME removes a range from code through a following paragraph at composition start', async() => {
   const source = '```\n가나\n```\n\n다라\n'
   const { app, page, filePath } = await launchWithMarkdown(source)
   try {
@@ -477,8 +477,12 @@ test('IME replaces code through a following paragraph only on commit', async() =
       for (const text of ['ㅎ', '하', '한']) {
         await session.send('Input.imeSetComposition', { text, selectionStart: 1, selectionEnd: 1 })
       }
+      await expect(code).toHaveText('가한라')
+      await expect(paragraph).toHaveCount(0)
       if (cancel) {
         await session.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+        await expect(code).toHaveText('가라')
+        await clickMenuById(app, 'undoMenuItem')
         await expect(code).toHaveText('가나')
         await expect(paragraph).toHaveText('다라')
       } else {

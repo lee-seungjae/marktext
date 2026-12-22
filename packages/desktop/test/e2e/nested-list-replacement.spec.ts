@@ -113,7 +113,14 @@ for (const marker of ['-', '*']) {
       const paragraphs = page.locator('.mu-paragraph-content')
       await expect(paragraphs).toHaveCount(3)
       await paragraphs.nth(1).click()
-      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
+      // Start at a known text offset. Platform line-end shortcuts can
+      // cross the checkbox before the Shift+Right under test.
+      await paragraphs.nth(1).evaluate(node => {
+        const label = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode()
+        if (label?.textContent !== 'label') throw new Error('Missing list label')
+        window.getSelection()!.collapse(label, label.textContent.length)
+        document.dispatchEvent(new Event('selectionchange'))
+      })
       await page.keyboard.press('Shift+ArrowRight')
       await page.keyboard.press('x')
       await page.keyboard.press('Enter')

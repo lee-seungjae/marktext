@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Accessor from 'main_renderer/app/accessor'
 
+const platform = vi.hoisted(() => ({ isWindows: false }))
+
 vi.mock('electron', async() => {
   const { EventEmitter } = await import('node:events')
   class BrowserWindow extends EventEmitter {
@@ -24,6 +26,7 @@ vi.mock('main_renderer/config', () => ({
   editorWinOptions: {},
   preferencesWinOptions: { width: 800, height: 600 },
   isLinux: false,
+  get isWindows() { return platform.isWindows },
   isOsx: false
 }))
 vi.mock('main_renderer/windows/utils', () => ({
@@ -61,9 +64,30 @@ const makeAccessor = () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  platform.isWindows = false
   vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:5173')
 })
 afterEach(() => vi.unstubAllEnvs())
+
+describe('editor menu shortcuts', () => {
+  it.each([
+    { isWindows: true, titleBarStyle: 'native', useWindowsMenuBar: true },
+    { isWindows: true, titleBarStyle: 'custom', useWindowsMenuBar: false },
+    { isWindows: false, titleBarStyle: 'native', useWindowsMenuBar: false }
+  ])('uses the $titleBarStyle frame on Windows=$isWindows', ({ isWindows, titleBarStyle, useWindowsMenuBar }) => {
+    platform.isWindows = isWindows
+    const accessor = makeAccessor()
+    accessor.preferences.getAll = () => ({ titleBarStyle })
+    const editor = new EditorWindow(accessor as unknown as Accessor)
+    const win = editor.createWindow()
+
+    expect(win.webContents.setIgnoreMenuShortcuts).toHaveBeenCalledExactlyOnceWith(!useWindowsMenuBar)
+    expect(accessor.menu.addEditorMenu).toHaveBeenCalledWith(
+      win, expect.objectContaining({ useWindowsMenuBar })
+    )
+    editor.destroy()
+  })
+})
 
 describe('editor window file bookkeeping', () => {
   it('keeps additions unique and reconciles renamed and removed files', () => {

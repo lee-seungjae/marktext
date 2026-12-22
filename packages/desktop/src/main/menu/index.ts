@@ -29,6 +29,8 @@ export type MenuTypeValue = (typeof MenuType)[keyof typeof MenuType]
 interface WindowMenuEntry {
   menu: Menu | null
   type: MenuTypeValue
+  // The title bar is fixed at window creation, even if preferences change before a menu rebuild.
+  useWindowsMenuBar?: boolean
 }
 
 interface EditorMenuEntry extends WindowMenuEntry {
@@ -38,6 +40,7 @@ interface EditorMenuEntry extends WindowMenuEntry {
 
 interface AddEditorMenuOptions {
   sourceCodeModeEnabled?: boolean
+  useWindowsMenuBar?: boolean
 }
 
 interface ThemeMenuChange {
@@ -135,7 +138,7 @@ class AppMenu {
   addEditorMenu(window: BrowserWindow, options: AddEditorMenuOptions = {}): void {
     const isSourceMode = !!options.sourceCodeModeEnabled
     const { windowMenus } = this
-    const entry = this._buildEditorMenu()
+    const entry = this._buildEditorMenu(options.useWindowsMenuBar)
     windowMenus.set(window.id, entry)
     const { menu } = entry
 
@@ -156,7 +159,7 @@ class AppMenu {
     const { _keybindings } = this
     _keybindings.registerEditorKeyHandlers(window)
 
-    if (isWindows) {
+    if (isWindows && !entry.useWindowsMenuBar) {
       // WORKAROUND: Window close event isn't triggered on Windows if `setIgnoreMenuShortcuts(true)` is used (Electron#32674).
       // NB: Remove this immediately if upstream is fixed because the event may be emitted twice.
       _keybindings.registerAccelerator(window, 'Alt+F4', (win: BrowserWindow | null) => {
@@ -218,7 +221,7 @@ class AppMenu {
       const { menu: oldMenu, type } = value
       if (type !== MenuType.EDITOR || !oldMenu) return
 
-      const { menu: newMenu } = this._buildEditorMenu(recentUsedDocuments)
+      const { menu: newMenu } = this._buildEditorMenu(value.useWindowsMenuBar, recentUsedDocuments)
       if (!newMenu) return
 
       updateMenuItem(oldMenu, newMenu, 'sourceCodeModeMenuItem')
@@ -242,7 +245,7 @@ class AppMenu {
       let newMenu: Menu | null
       if (type === MenuType.EDITOR) {
         if (!oldMenu) return
-        const { menu: rebuilt } = this._buildEditorMenu(recentUsedDocuments)
+        const { menu: rebuilt } = this._buildEditorMenu(value.useWindowsMenuBar, recentUsedDocuments)
         if (!rebuilt) return
 
         updateMenuItem(oldMenu, rebuilt, 'sourceCodeModeMenuItem')
@@ -328,14 +331,10 @@ class AppMenu {
     })
   }
 
-  _buildEditorMenu(recentUsedDocuments: string[] | null = null): EditorMenuEntry {
-    if (!recentUsedDocuments) {
-      recentUsedDocuments = this.getRecentlyUsedDocuments()
-    }
-
-    const menuTemplate = configureMenu(this._keybindings, this._preferences, recentUsedDocuments)
+  _buildEditorMenu(useWindowsMenuBar = false, recentUsedDocuments = this.getRecentlyUsedDocuments()): EditorMenuEntry {
+    const menuTemplate = configureMenu(this._keybindings, this._preferences, recentUsedDocuments, useWindowsMenuBar)
     const menu = Menu.buildFromTemplate(menuTemplate)
-    return { menu, type: MenuType.EDITOR }
+    return { menu, type: MenuType.EDITOR, useWindowsMenuBar }
   }
 
   _buildSettingMenu(): WindowMenuEntry {

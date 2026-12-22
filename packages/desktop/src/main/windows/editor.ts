@@ -6,7 +6,7 @@ import { isChildOfDirectory } from 'common/filesystem/paths'
 import BaseWindow, { WindowLifecycle, WindowType } from './base'
 import type Accessor from '../app/accessor'
 import { zoomIn, zoomOut } from './utils'
-import { TITLE_BAR_HEIGHT, editorWinOptions, isLinux, isOsx } from '../config'
+import { TITLE_BAR_HEIGHT, editorWinOptions, isLinux, isOsx, isWindows } from '../config'
 import { showEditorContextMenu } from '../contextMenu/editor'
 import { switchLanguage } from '../spellchecker'
 import type { TabOptions } from '@shared/types/files'
@@ -104,7 +104,9 @@ class EditorWindow extends BaseWindow {
       }
     }
 
-    appMenu.addEditorMenu(win, { sourceCodeModeEnabled })
+    const useWindowsMenuBar = isWindows && titleBarStyle === 'native'
+    win.webContents.setIgnoreMenuShortcuts(!useWindowsMenuBar)
+    appMenu.addEditorMenu(win, { sourceCodeModeEnabled, useWindowsMenuBar })
 
     win.webContents.on('context-menu', (event, params) => {
       showEditorContextMenu(win, event, params, preferences.getItem('spellcheckerEnabled'))
@@ -210,9 +212,6 @@ class EditorWindow extends BaseWindow {
     this.lifecycle = WindowLifecycle.LOADING
     win.loadURL(this._buildUrlString(this.id, env, preferences))
     win.setSheetOffset(TITLE_BAR_HEIGHT)
-
-    // Disable application menu shortcuts because we want to handle key bindings ourself.
-    win.webContents.setIgnoreMenuShortcuts(true)
 
     return win
   }

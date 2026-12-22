@@ -30,8 +30,9 @@ export default function hardLineBreak(
 
     const newline = renderedText(this.reading, lineBreak, lineStart);
     if (isAtEnd) {
+        const emptyLine = lineStart === 0 || block.text[lineStart - 1] === '\n';
         return [
-            h(`span.${className}`, markerNode),
+            h(`span.${className}${emptyLine ? '.mu-empty-break-line' : ''}`, markerNode),
             h(`span.${CLASS_NAMES.MU_LINE_END}`, [...bands, newline]),
             ...indentation,
         ];

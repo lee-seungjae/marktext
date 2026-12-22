@@ -591,6 +591,28 @@ class Content extends TreeNode {
         return this._nearestOffsetAtColumn(block, 'bottom') ?? block.text.length;
     }
 
+    // Chromium can skip an entire empty line when the trailing newline is
+    // rendered in a separate span. Only step across breaks between empty lines.
+    private _moveBetweenBlankLines(event: KeyboardEvent, offset: number): boolean {
+        if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
+            || !this.domNode?.lastElementChild?.classList.contains(CLASS_NAMES.MU_LINE_END))
+            return false;
+
+        const rtl = this.domNode.closest('[dir]')?.getAttribute('dir') === 'rtl';
+        const backwards = event.key === EVENT_KEYS.ArrowUp || event.key === (rtl ? EVENT_KEYS.ArrowRight : EVENT_KEYS.ArrowLeft);
+        const index = backwards ? offset - 1 : offset;
+        const text = this.text;
+        if (text[index] !== '\n' || (index > 0 && text[index - 1] !== '\n')
+            || (index + 1 < text.length && text[index + 1] !== '\n'))
+            return false;
+
+        event.preventDefault();
+        event.stopPropagation();
+        const next = backwards ? offset - 1 : offset + 1;
+        this.setCursor(next, next, true);
+        return true;
+    }
+
     private _moveDownOntoTrailingBlankLine(event: KeyboardEvent, offset: number): boolean {
         // Only inline blocks paint this line as a span the browser cannot reach,
         // so ArrowDown clamps to the line above instead. `softNewlineAsSpace`
@@ -614,7 +636,7 @@ class Content extends TreeNode {
      * side decides that case instead.
      */
     private _deferArrowToBrowser(event: KeyboardEvent, start: number, end: number): boolean {
-        if (this._moveDownOntoTrailingBlankLine(event, end))
+        if (this._moveBetweenBlankLines(event, end) || this._moveDownOntoTrailingBlankLine(event, end))
             return true;
 
         if (Selection.getCursorCoords() == null && this._lineBreakOnCaretSide(event, start, end))
@@ -817,8 +839,12 @@ class Content extends TreeNode {
         if (stripped === '') {
             // Restore the original insertion point on cancellation.
             anchor.parentNode?.removeChild(anchor);
-            if (caretOffset != null)
-                this.setCursor(offset, offset);
+            if (caretOffset != null) {
+                // Chromium can discard the empty marker during cancellation.
+                // Repaint only if there is no pending DOM text to commit.
+                const repaint = onEmptyLineBeforeFinalBreak(this.text, offset) && this.domNode?.textContent === this.text;
+                this.setCursor(offset, offset, repaint);
+            }
 
             return;
         }

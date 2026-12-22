@@ -181,6 +181,13 @@ test.describe('Korean composition at the last hard break', () => {
                     expect(await snapshot()).toMatchObject({
                         text: result, dom: result, range: [offset, offset], composing: false,
                     });
+                    if (result === '\n') {
+                        const height = await page.evaluate(() => {
+                            const dom = window.muya!.editor.scrollPage!.firstContentInDescendant()!.domNode!;
+                            return dom.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(dom).lineHeight);
+                        });
+                        expect(height).toBeCloseTo(2, 1);
+                    }
                     await page.keyboard.press('x');
                     const line = `${left}${committed}x`;
                     const markdown = line.replaceAll('\n', '  \n');

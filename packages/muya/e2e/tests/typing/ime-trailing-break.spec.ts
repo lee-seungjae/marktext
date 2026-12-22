@@ -3,6 +3,43 @@ import { expect, test } from '../fixtures/muya';
 test.describe('Korean composition at the last hard break', () => {
     test.skip(({ browserName }) => browserName !== 'chromium', 'Uses native Chromium IME via CDP');
 
+    test('typing on either side of a lone break after splitting a paragraph', async ({ page }) => {
+        await page.evaluate(() => window.__e2e!.rebuildMuya({
+            githubFormatting: true, githubParagraphBreaks: true, preferLooseListItem: false, tabSize: 4,
+        }));
+        const snapshot = () => page.evaluate(() => {
+            const m = window.muya!;
+            const block = m.editor.scrollPage!.lastContentInDescendant()!;
+            return {
+                text: block.text,
+                dom: block.domNode!.textContent,
+                offset: block.getCursor()?.start.offset,
+                markdown: m.getMarkdown(true),
+            };
+        });
+        for (const after of [false, true]) {
+            await page.evaluate(() => {
+                window.muya!.setContent('', true);
+                window.muya!.domNode.focus();
+            });
+            for (const key of ['a', 'Shift+Enter', 'ArrowLeft', 'Enter'])
+                await page.keyboard.press(key);
+            expect(await snapshot()).toMatchObject({ text: '\n', offset: 0 });
+            if (after) {
+                await page.keyboard.press('ArrowDown');
+                expect((await snapshot()).offset).toBe(1);
+            }
+            await page.keyboard.press('y');
+            const text = after ? '\ny' : 'y\n';
+            expect(await snapshot()).toEqual({
+                text, dom: text, offset: after ? 2 : 1,
+                markdown: after ? 'a\n\n&nbsp;  \ny' : 'a\n\ny',
+            });
+            await page.keyboard.press('z');
+            expect((await snapshot()).text).toBe(after ? '\nyz' : 'yz\n');
+        }
+    });
+
     for (const replace of [false, true]) {
         test(replace ? 'replace the last line' : 'type between consecutive breaks after Backspace', async ({ page }) => {
             const cdp = await page.context().newCDPSession(page);
@@ -73,15 +110,16 @@ test.describe('Korean composition at the last hard break', () => {
                 });
                 await page.keyboard.press('Enter');
                 await page.keyboard.press('y');
-                expect((await snapshot()).markdown).toBe(
-                    '## 제목\n\n한 줄  \n' + committed + 'x\n\n' + (replace ? '' : '&nbsp;  \n') + 'y',
-                );
+                expect(await snapshot()).toMatchObject({
+                    text: 'y' + tail, dom: 'y' + tail, offset: 1,
+                    markdown: '## 제목\n\n한 줄  \n' + committed + 'x\n\ny',
+                });
             }
         });
     }
 
     test('respects the selection endpoints on either side of the final break', async ({ page }) => {
-        test.slow(); // Exercise both commit and cancellation at eight native selections.
+        test.slow(); // Exercise both commit and cancellation at different native selections.
         const cdp = await page.context().newCDPSession(page);
         await page.evaluate(() => window.__e2e!.rebuildMuya({
             githubFormatting: true, githubParagraphBreaks: true, preferLooseListItem: false, tabSize: 4,
@@ -100,6 +138,8 @@ test.describe('Korean composition at the last hard break', () => {
         });
         // Initial text, navigation from EOF, anchor and focus in model offsets.
         const cases: [string, string[], number, number][] = [
+            ['\n', [], 0, 0],
+            ['b\n', ['ArrowLeft', 'Shift+ArrowLeft'], 1, 0],
             ['a\nb\n', ['ArrowLeft', 'Shift+ArrowLeft'], 3, 2],
             ['a\nb\n', ['ArrowLeft', 'ArrowLeft', 'Shift+ArrowRight'], 2, 3],
             ['a\nbb\n', ['ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft'], 4, 2],
@@ -118,6 +158,9 @@ test.describe('Korean composition at the last hard break', () => {
                     });
                     for (const char of text)
                         await page.keyboard.press(char === '\n' ? 'Shift+Enter' : char);
+                    // Left cannot cross a lone synthetic break in Chromium.
+                    if (text === '\n')
+                        await page.evaluate(() => window.muya!.editor.scrollPage!.firstContentInDescendant()!.setCursor(0, 0, true));
                     for (const key of keys)
                         await page.keyboard.press(key);
                     expect(await snapshot()).toMatchObject({ text, range: [anchor, focus] });
@@ -144,7 +187,7 @@ test.describe('Korean composition at the last hard break', () => {
                     expect(await snapshot()).toMatchObject({ text: line + right, dom: line + right, markdown });
                     await page.keyboard.press('Enter');
                     await page.keyboard.press('y');
-                    expect((await snapshot()).markdown).toBe(`${markdown}\n\n${right ? '&nbsp;  \n' : ''}y`);
+                    expect((await snapshot()).markdown).toBe(`${markdown}\n\ny`);
                 });
             }
         }

@@ -10,7 +10,7 @@ import TreeNode from '../../block/base/treeNode';
 import { ScrollPage } from '../../block/scrollPage';
 import { BACK_HASH, BRACKET_HASH, CLASS_NAMES, EVENT_KEYS, isOsx } from '../../config';
 import Selection from '../../selection';
-import { betweenTrailingBreaks, offsetInBlockAtPoint } from '../../selection/dom';
+import { offsetInBlockAtPoint, onEmptyLineBeforeFinalBreak } from '../../selection/dom';
 import { createTextSelectionState } from '../../selection/state';
 import { ChangeSource } from '../../types';
 import {
@@ -338,7 +338,7 @@ function lineBreakAutoPair(
     ) {
         // Chromium can overwrite the final newline when typing on the
         // preceding empty line, including immediately after IME cancellation.
-        if (betweenTrailingBreaks(blockText, oldStart.offset)
+        if (onEmptyLineBeforeFinalBreak(blockText, oldStart.offset)
             && text === blockText.slice(0, -1) + event.data) {
             return `${text}\n`;
         }
@@ -760,17 +760,17 @@ class Content extends TreeNode {
         const afterImage = previous instanceof Element && previous.classList.contains(CLASS_NAMES.MU_INLINE_IMAGE);
         // Backspace can leave the caret on the empty line immediately before
         // the final break. Keep the IME on that line, not inside the break.
-        const betweenBreaks = betweenTrailingBreaks(this.text, cursor.start.offset)
+        const breakAfterCaret = onEmptyLineBeforeFinalBreak(this.text, cursor.start.offset)
             ? domNode.querySelector(`:scope > .${CLASS_NAMES.MU_LINE_END}`)
             : null;
-        if (!afterImage && !betweenBreaks && !(atEnd && this.text.endsWith('\n')))
+        if (!afterImage && !breakAfterCaret && !(atEnd && this.text.endsWith('\n')))
             return;
 
         const anchor = document.createTextNode(COMPOSITION_ANCHOR);
         // Ahead of a code block's trailing line break: past it, the composition
         // would start a line below the caret.
         const next = afterImage ? previous.nextSibling : domNode.querySelector(`:scope > .${CLASS_NAMES.MU_TRAILING_BREAK}`);
-        domNode.insertBefore(anchor, betweenBreaks ?? next);
+        domNode.insertBefore(anchor, breakAfterCaret ?? next);
         this._compositionAnchor = { node: anchor, offset: cursor.start.offset };
 
         // Remove the artificial newline layout while the anchor supplies a real following node,

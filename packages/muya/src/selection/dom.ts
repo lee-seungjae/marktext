@@ -4,8 +4,8 @@ import { CLASS_NAMES } from '../config';
 import { isElement, lineBounds } from '../utils';
 import { getBlock } from '../utils/dom';
 
-export function betweenTrailingBreaks(text: string, offset: number): boolean {
-    return offset === text.length - 1 && text.endsWith('\n\n');
+export function onEmptyLineBeforeFinalBreak(text: string, offset: number): boolean {
+    return offset === text.length - 1 && (text === '\n' || text.endsWith('\n\n'));
 }
 
 export function isContentDOM(element: HTMLElement) {
@@ -224,6 +224,13 @@ export function getNodeAndOffset(
             node,
             offset,
         };
+    }
+
+    // Chromium can remove the empty hard-break marker during IME cancellation.
+    // Inside the remaining synthetic span even offset zero resolves to EOF.
+    if (offset === 0 && node instanceof HTMLElement && isContentDOM(node)
+        && node.firstChild instanceof Element && node.firstChild.classList.contains(CLASS_NAMES.MU_LINE_END)) {
+        return { node, offset: 0 };
     }
 
     const childNodes = node.childNodes;

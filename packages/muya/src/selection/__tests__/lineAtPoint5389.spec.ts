@@ -3,7 +3,7 @@
 import type Content from '../../block/base/content';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Muya } from '../../muya';
-import { lineAtPoint, resolveEndpoint } from '../dom';
+import { getNodeAndOffset, lineAtPoint, resolveEndpoint } from '../dom';
 
 const editors: Muya[] = [];
 const hosts: HTMLElement[] = [];
@@ -97,6 +97,18 @@ describe('resolveEndpoint', () => {
         const block = content(muya, 'alpha beta');
 
         expect(resolveEndpoint(block.domNode!.cloneNode(true), 0)).toBeNull();
+    });
+
+    it('keeps both sides of a lone break reachable after Chromium removes the empty marker', () => {
+        const muya = bootState([{ name: 'paragraph', text: '\n' }]);
+        const block = content(muya, '\n');
+        const dom = block.domNode!;
+        dom.replaceChildren(dom.querySelector('.mu-line-end')!);
+
+        for (const offset of [0, 1]) {
+            const point = getNodeAndOffset(dom, offset);
+            expect(resolveEndpoint(point.node, point.offset)?.offset).toBe(offset);
+        }
     });
 
     it('snaps a caret inside the trailing line-break span to the block end (#3203)', () => {

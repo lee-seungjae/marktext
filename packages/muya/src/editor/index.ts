@@ -17,7 +17,7 @@ import History from '../history';
 import InlineEngine from '../inline';
 import { Search } from '../search';
 import Selection from '../selection';
-import { betweenTrailingBreaks, findContentDOM } from '../selection/dom';
+import { findContentDOM, onEmptyLineBeforeFinalBreak } from '../selection/dom';
 import { createTextSelectionState, resolveTextSelectionEndpoints } from '../selection/state';
 import JSONState from '../state';
 import { createChangePayload } from '../state/changePayload';
@@ -504,7 +504,7 @@ export class Editor {
         if (caret && caret.block.text.endsWith('\n')) {
             const { block, offset } = caret;
             const lineEnd = block.domNode?.querySelector(`:scope > .${CLASS_NAMES.MU_LINE_END}`);
-            if (lineEnd && (offset === block.text.length || betweenTrailingBreaks(block.text, offset))) {
+            if (lineEnd && (offset === block.text.length || onEmptyLineBeforeFinalBreak(block.text, offset))) {
                 const anchor = document.createTextNode('\u200B');
                 if (offset === block.text.length) {
                     lineEnd.classList.remove(CLASS_NAMES.MU_LINE_END);

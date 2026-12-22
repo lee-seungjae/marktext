@@ -217,7 +217,7 @@ del.mu-inline-diff-deletion {
 
     opacity: 0.5;
 
-    content: '↩';
+    content: '↓';
     inset-inline-start: 100%;
 }
 

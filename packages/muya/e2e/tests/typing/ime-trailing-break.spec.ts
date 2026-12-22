@@ -79,4 +79,74 @@ test.describe('Korean composition at the last hard break', () => {
             }
         });
     }
+
+    test('respects the selection endpoints on either side of the final break', async ({ page }) => {
+        test.slow(); // Exercise both commit and cancellation at eight native selections.
+        const cdp = await page.context().newCDPSession(page);
+        await page.evaluate(() => window.__e2e!.rebuildMuya({
+            githubFormatting: true, githubParagraphBreaks: true, preferLooseListItem: false, tabSize: 4,
+        }));
+        const snapshot = () => page.evaluate(() => {
+            const m = window.muya!;
+            const block = m.editor.scrollPage!.firstContentInDescendant()!;
+            const cursor = block.getCursor();
+            return {
+                text: block.text,
+                dom: block.domNode!.textContent,
+                range: [cursor?.anchor.offset, cursor?.focus.offset],
+                composing: m.editor.isComposing || Reflect.get(block, 'isComposed'),
+                markdown: m.getMarkdown(true),
+            };
+        });
+        // Initial text, navigation from EOF, anchor and focus in model offsets.
+        const cases: [string, string[], number, number][] = [
+            ['a\nb\n', ['ArrowLeft', 'Shift+ArrowLeft'], 3, 2],
+            ['a\nb\n', ['ArrowLeft', 'ArrowLeft', 'Shift+ArrowRight'], 2, 3],
+            ['a\nbb\n', ['ArrowLeft', 'Shift+ArrowLeft', 'Shift+ArrowLeft'], 4, 2],
+            ['a\nb\nc\n', ['ArrowLeft', 'Shift+ArrowLeft'], 5, 4],
+            ['a\nb\n', ['Shift+ArrowLeft', 'Shift+ArrowLeft'], 4, 2],
+            ['a\n', ['ArrowLeft'], 1, 1],
+            ['a\nb\n', ['ArrowLeft'], 3, 3],
+            ['a\nb\n', [], 4, 4],
+        ];
+        for (const [text, keys, anchor, focus] of cases) {
+            for (const committed of ['ㅎ', '']) {
+                await test.step(`${JSON.stringify(text)} ${anchor}→${focus} ${committed || 'cancel'}`, async () => {
+                    await page.evaluate(() => {
+                        window.muya!.setContent('', true);
+                        window.muya!.domNode.focus();
+                    });
+                    for (const char of text)
+                        await page.keyboard.press(char === '\n' ? 'Shift+Enter' : char);
+                    for (const key of keys)
+                        await page.keyboard.press(key);
+                    expect(await snapshot()).toMatchObject({ text, range: [anchor, focus] });
+
+                    const left = text.slice(0, Math.min(anchor, focus));
+                    const right = text.slice(Math.max(anchor, focus));
+                    await cdp.send('Input.imeSetComposition', { text: 'ㅎ', selectionStart: 1, selectionEnd: 1 });
+                    const mid = await snapshot();
+                    expect(mid.text).toBe(left + right);
+                    expect(mid.dom?.replace('\u200B', '')).toBe(`${left}ㅎ${right}`);
+                    if (committed)
+                        await cdp.send('Input.insertText', { text: committed });
+                    else
+                        await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+
+                    const offset = left.length + committed.length;
+                    const result = left + committed + right;
+                    expect(await snapshot()).toMatchObject({
+                        text: result, dom: result, range: [offset, offset], composing: false,
+                    });
+                    await page.keyboard.press('x');
+                    const line = `${left}${committed}x`;
+                    const markdown = line.replaceAll('\n', '  \n');
+                    expect(await snapshot()).toMatchObject({ text: line + right, dom: line + right, markdown });
+                    await page.keyboard.press('Enter');
+                    await page.keyboard.press('y');
+                    expect((await snapshot()).markdown).toBe(`${markdown}\n\n${right ? '&nbsp;  \n' : ''}y`);
+                });
+            }
+        }
+    });
 });

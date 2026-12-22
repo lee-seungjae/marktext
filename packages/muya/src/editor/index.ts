@@ -17,7 +17,7 @@ import History from '../history';
 import InlineEngine from '../inline';
 import { Search } from '../search';
 import Selection from '../selection';
-import { findContentDOM } from '../selection/dom';
+import { betweenTrailingBreaks, findContentDOM } from '../selection/dom';
 import { createTextSelectionState, resolveTextSelectionEndpoints } from '../selection/state';
 import JSONState from '../state';
 import { createChangePayload } from '../state/changePayload';
@@ -497,22 +497,28 @@ export class Editor {
         const native = document.getSelection();
         if (!native?.rangeCount)
             return;
-        // Chromium may never send compositionend in hidden source or at a
-        // content boundary after an image. Keep the native caret in visible text.
-        // Cutting the entire last line can leave the caret after a trailing
-        // break. Range composition bypasses Content.composeHandler, so give
-        // Chromium a disposable text node until _restoreSelection repaints it.
+        // Range composition bypasses Content.composeHandler. After the cut,
+        // keep the preedit on the correct side of the synthetic final newline.
+        // _restoreSelection repaints the block, discarding this temporary node.
         const caret = this.selection.getTextSelection()?.anchor;
-        if (caret && caret.offset === caret.block.text.length && caret.block.text.endsWith('\n')) {
-            const lineEnd = caret.block.domNode?.querySelector(`:scope > .${CLASS_NAMES.MU_LINE_END}`);
-            if (lineEnd) {
+        if (caret && caret.block.text.endsWith('\n')) {
+            const { block, offset } = caret;
+            const lineEnd = block.domNode?.querySelector(`:scope > .${CLASS_NAMES.MU_LINE_END}`);
+            if (lineEnd && (offset === block.text.length || betweenTrailingBreaks(block.text, offset))) {
                 const anchor = document.createTextNode('\u200B');
-                lineEnd.classList.remove(CLASS_NAMES.MU_LINE_END);
-                lineEnd.after(anchor);
+                if (offset === block.text.length) {
+                    lineEnd.classList.remove(CLASS_NAMES.MU_LINE_END);
+                    lineEnd.after(anchor);
+                }
+                else {
+                    lineEnd.before(anchor);
+                }
                 native.collapse(anchor, 0);
                 return;
             }
         }
+        // Chromium may never send compositionend in hidden source or at a
+        // content boundary after an image. Keep the native caret in visible text.
         const { startContainer } = native.getRangeAt(0);
         const hidden = (node: Node) => node.parentElement?.closest(`.${CLASS_NAMES.MU_HIDE}`);
         const content = findContentDOM(startContainer);

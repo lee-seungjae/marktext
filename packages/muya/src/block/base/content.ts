@@ -10,7 +10,7 @@ import TreeNode from '../../block/base/treeNode';
 import { ScrollPage } from '../../block/scrollPage';
 import { BACK_HASH, BRACKET_HASH, CLASS_NAMES, EVENT_KEYS, isOsx } from '../../config';
 import Selection from '../../selection';
-import { offsetInBlockAtPoint } from '../../selection/dom';
+import { betweenTrailingBreaks, offsetInBlockAtPoint } from '../../selection/dom';
 import { createTextSelectionState } from '../../selection/state';
 import { ChangeSource } from '../../types';
 import {
@@ -317,10 +317,6 @@ function collapsedInputAutoPair(
     }
 
     return { text, needRender };
-}
-
-function betweenTrailingBreaks(text: string, offset: number): boolean {
-    return offset === text.length - 1 && text.endsWith('\n\n');
 }
 
 function lineBreakAutoPair(

@@ -4,6 +4,10 @@ import { CLASS_NAMES } from '../config';
 import { isElement, lineBounds } from '../utils';
 import { getBlock } from '../utils/dom';
 
+export function betweenTrailingBreaks(text: string, offset: number): boolean {
+    return offset === text.length - 1 && text.endsWith('\n\n');
+}
+
 export function isContentDOM(element: HTMLElement) {
     return (
         element

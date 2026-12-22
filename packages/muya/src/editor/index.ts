@@ -499,6 +499,20 @@ export class Editor {
             return;
         // Chromium may never send compositionend in hidden source or at a
         // content boundary after an image. Keep the native caret in visible text.
+        // Cutting the entire last line can leave the caret after a trailing
+        // break. Range composition bypasses Content.composeHandler, so give
+        // Chromium a disposable text node until _restoreSelection repaints it.
+        const caret = this.selection.getTextSelection()?.anchor;
+        if (caret && caret.offset === caret.block.text.length && caret.block.text.endsWith('\n')) {
+            const lineEnd = caret.block.domNode?.querySelector(`:scope > .${CLASS_NAMES.MU_LINE_END}`);
+            if (lineEnd) {
+                const anchor = document.createTextNode('\u200B');
+                lineEnd.classList.remove(CLASS_NAMES.MU_LINE_END);
+                lineEnd.after(anchor);
+                native.collapse(anchor, 0);
+                return;
+            }
+        }
         const { startContainer } = native.getRangeAt(0);
         const hidden = (node: Node) => node.parentElement?.closest(`.${CLASS_NAMES.MU_HIDE}`);
         const content = findContentDOM(startContainer);

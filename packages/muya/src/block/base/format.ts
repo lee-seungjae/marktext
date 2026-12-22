@@ -596,6 +596,9 @@ class Format extends Content {
 
         const hadFocus = this.muya.hasFocus();
         requestAnimationFrame(() => {
+            // The first preedit may already own the clicked text node.
+            if (this.muya.editor.isComposing)
+                return;
             // Applying the click selection would take focus back from the host.
             if (hadFocus && !this.muya.hasFocus())
                 return;

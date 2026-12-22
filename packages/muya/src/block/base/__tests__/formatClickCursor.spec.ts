@@ -164,3 +164,22 @@ it('lets an external input keep focus after a queued editor click', async () => 
         input.remove();
     }
 });
+
+it('does not repaint or move the caret if composition starts before the click frame', async () => {
+    const muya = bootMuya('**강조**');
+    const content = firstBlock(muya);
+    content.setCursor(3, 3, true);
+    const event = new MouseEvent('click', { bubbles: true });
+    Object.defineProperty(event, 'target', { value: content.domNode });
+    Object.assign(event, { x: 0, y: 0 });
+    content.clickHandler(event);
+
+    muya.domNode.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    expect(muya.editor.isComposing).toBe(true);
+    const update = vi.spyOn(content, 'update');
+    const setCursor = vi.spyOn(content, 'setCursor');
+    await flushFrame();
+    expect(update).not.toHaveBeenCalled();
+    expect(setCursor).not.toHaveBeenCalled();
+    muya.domNode.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }));
+});

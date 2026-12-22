@@ -810,7 +810,7 @@ describe('inline code in regenerated GitHub lists', () => {
         expect(saved).not.toContain('&nbsp;');
         muya.setContent(saved);
         const text = [];
-        for (let block = muya.editor.scrollPage!.firstContentInDescendant(); block; block = block.nextContentInContext()) {
+        for (let block = muya.editor.scrollPage!.firstContentInDescendant(); block; block = block.nextContentInContext() ?? null) {
             if (block.blockName === 'paragraph.content')
                 text.push(block.text);
         }

@@ -319,6 +319,10 @@ function collapsedInputAutoPair(
     return { text, needRender };
 }
 
+function betweenTrailingBreaks(text: string, offset: number): boolean {
+    return offset === text.length - 1 && text.endsWith('\n\n');
+}
+
 function lineBreakAutoPair(
     event: InputEvent | CompositionEvent,
     text: string,
@@ -336,6 +340,12 @@ function lineBreakAutoPair(
         && typeof event.data === 'string'
         && (inputType === 'insertText' || event.type === 'compositionend')
     ) {
+        // Chromium can overwrite the final newline when typing on the
+        // preceding empty line, including immediately after IME cancellation.
+        if (betweenTrailingBreaks(blockText, oldStart.offset)
+            && text === blockText.slice(0, -1) + event.data) {
+            return `${text}\n`;
+        }
         text = blockText + event.data;
         // Re-anchor to rebuilt text: Chromium and Firefox retain different DOM offsets after composition.
         // See https://github.com/marktext/muya/issues/130.
@@ -752,14 +762,19 @@ class Content extends TreeNode {
             ? domNode.lastChild
             : (selection?.anchorNode === domNode ? domNode.childNodes[selection.anchorOffset - 1] : null);
         const afterImage = previous instanceof Element && previous.classList.contains(CLASS_NAMES.MU_INLINE_IMAGE);
-        if (!afterImage && !(atEnd && this.text.endsWith('\n')))
+        // Backspace can leave the caret on the empty line immediately before
+        // the final break. Keep the IME on that line, not inside the break.
+        const betweenBreaks = betweenTrailingBreaks(this.text, cursor.start.offset)
+            ? domNode.querySelector(`:scope > .${CLASS_NAMES.MU_LINE_END}`)
+            : null;
+        if (!afterImage && !betweenBreaks && !(atEnd && this.text.endsWith('\n')))
             return;
 
         const anchor = document.createTextNode(COMPOSITION_ANCHOR);
         // Ahead of a code block's trailing line break: past it, the composition
         // would start a line below the caret.
         const next = afterImage ? previous.nextSibling : domNode.querySelector(`:scope > .${CLASS_NAMES.MU_TRAILING_BREAK}`);
-        domNode.insertBefore(anchor, next);
+        domNode.insertBefore(anchor, betweenBreaks ?? next);
         this._compositionAnchor = { node: anchor, offset: cursor.start.offset };
 
         // Remove the artificial newline layout while the anchor supplies a real following node,

@@ -29,7 +29,7 @@ import logger from '../utils/logger';
 import stringWidth from '../utils/stringWidth';
 import { BlockBoundaryResolver } from './blockBoundary';
 import { BLANK_PARAGRAPH, serializeParagraphBreaks } from './paragraphBreaks';
-import { isAnyListState, isAtxHeadingState, isEmptyParagraphState, isSetextHeadingState } from './types';
+import { isAnyListState, isAtxHeadingState, isBlankListParagraph, isEmptyParagraphState, isSetextHeadingState } from './types';
 
 const debug = logger('export markdown: ');
 
@@ -141,9 +141,9 @@ export default class ExportMarkdown {
                 // so Tab does not force a blank line throughout the parent list.
                 if (isTightItem && this._options.githubParagraphBreaks && previousState?.name === 'paragraph'
                     && state.name !== 'task-list' && state.children[0]?.children.length === 1
-                    && isEmptyParagraphState(state.children[0].children[0])) {
+                    && isBlankListParagraph(state.children[0].children[0])) {
                     const [first, ...rest] = state.children;
-                    state = { ...state, children: [{ ...first, children: first.children.map(withBlankParagraph) }, ...rest] };
+                    state = { ...state, children: [{ ...first, children: [{ name: 'paragraph', text: BLANK_PARAGRAPH }] }, ...rest] };
                 }
                 const needsParagraphSeparator = previousState?.name === 'paragraph'
                     && previousState.text.trim() !== '' && this._listNeedsParagraphSeparator(state);
@@ -361,7 +361,7 @@ export default class ExportMarkdown {
             if (hasBlankLabel(children) || (label?.name === 'paragraph' && label.text.startsWith('\n')))
                 return false;
         }
-        return startsWithEmptyItem(state);
+        return startsWithEmptyItem(state, this._options.githubParagraphBreaks);
     }
 
     private _serializeListItemBlock(
@@ -778,13 +778,13 @@ function withBlankParagraph(state: TState, index: number, siblings: TState[]): T
 }
 
 function hasBlankLabel(children?: TState[]): boolean {
-    return !!children && children.length > 1 && isEmptyParagraphState(children[0])
-        && children.some(child => !isEmptyParagraphState(child));
+    return !!children && children.length > 1 && isBlankListParagraph(children[0])
+        && children.some(child => !isBlankListParagraph(child));
 }
 
-export function startsWithEmptyItem(state: IOrderListState | IBulletListState | ITaskListState): boolean {
+export function startsWithEmptyItem(state: IOrderListState | IBulletListState | ITaskListState, githubParagraphBreaks = false): boolean {
     if (state.name === 'task-list')
         return false;
     const first = state.children[0]?.children[0];
-    return !first || (first.name === 'paragraph' && first.text.trim() === '');
+    return !first || (githubParagraphBreaks ? isBlankListParagraph(first) : first.name === 'paragraph' && first.text.trim() === '');
 }

@@ -820,6 +820,28 @@ describe('github list boundaries', () => {
         expect(new ExportMarkdown(options).generate(states)).toBe(source.replace('&nbsp;', '넷'));
     });
 
+    it.each([' ', '   ', '\t', ' \t '])('exports a whitespace-only child like an empty child without mutating it (%j)', (text) => {
+        const parse = (source: string) => new MarkdownToState(options).generate(source);
+        for (const source of [
+            '- parent\n  - label\n  - sibling\n- end\n',
+            '- parent\n  - label\n    - grandchild\n- end\n',
+            '1. parent\n   1. label\n   2. sibling\n2. end\n',
+        ]) {
+            const states = parse(source);
+            const list = states[0] as IBulletListState;
+            const child = list.children[0].children[1] as IBulletListState;
+            const label = child.children[0].children[0];
+            if (label.name !== 'paragraph')
+                throw new Error('Expected a paragraph');
+            label.text = text;
+            const markdown = new ExportMarkdown(options).generate(states);
+            expect(markdown).toBe(source.replace('label', '&nbsp;'));
+            expect(label.text).toBe(text);
+            label.text = '';
+            expect(parse(markdown)).toEqual(states);
+        }
+    });
+
     it('preserves leading and trailing empty paragraphs of a quote', () => {
         const input = '> &nbsp;\n>\n> body\n>\n> &nbsp;\n';
         const states = new MarkdownToState(options).generate(input);

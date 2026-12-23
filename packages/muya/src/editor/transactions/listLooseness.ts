@@ -5,7 +5,7 @@ import { type as json1, replaceOp } from 'ot-json1';
 import { MarkdownToState } from '../../state/markdownToState';
 import { stateAtPath as atPath } from '../../state/paths';
 import ExportMarkdown, { startsWithEmptyItem } from '../../state/stateToMarkdown';
-import { isAnyListState, markdownListMarker } from '../../state/types';
+import { isAnyListState, isBlankListParagraph, markdownListMarker } from '../../state/types';
 
 type TList = IBulletListState | IOrderListState | ITaskListState;
 
@@ -33,7 +33,7 @@ function changesLayout(previous: readonly TState[], root: readonly TState[], pat
         // An empty final paragraph can disappear on export/import; its first
         // character or explicit line break can make a separator necessary.
         return !isState(before) || before.name !== 'paragraph'
-            || /^[ \t]*$/.test(before.text) !== /^[ \t]*$/.test(owner.text);
+            || isBlankListParagraph(before) !== isBlankListParagraph(owner);
     }
     return isState(owner) && (owner.name === 'html-block' || owner.name === 'thematic-break');
 }
@@ -223,7 +223,7 @@ export function listLoosenessOperations(previous: readonly TState[], root: reado
         // Extra paragraphs are authored structure. Only a separator for an
         // empty first child is provisional until the child gets text.
         const automatic = loose && !authored && group.some(list => list.children.some(item =>
-            item.children.some(child => isAnyListState(child) && startsWithEmptyItem(child)),
+            item.children.some(child => isAnyListState(child) && startsWithEmptyItem(child, options.githubParagraphBreaks)),
         ));
         group.forEach((state, offset) => {
             if (state.meta.loose === loose && !!state.meta.autoLoose === automatic)

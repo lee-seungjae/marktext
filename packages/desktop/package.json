@@ -1,7 +1,7 @@
 {
   "name": "marktext",
   "version": "0.24.0",
-  "githubRevision": 14,
+  "githubRevision": 15,
   "description": "MarkText",
   "main": "./out/main/index.js",
   "author": {

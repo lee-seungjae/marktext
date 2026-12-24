@@ -13,9 +13,9 @@ function listMetaAt(state: TListState, index: number) {
     return { ...state.meta, ...('start' in state.meta ? { start: state.meta.start + index } : {}) };
 }
 
-// Pandoc reads an ordered list nested in an item only when it starts at one.
+// A new ordered sublist must start at one to interrupt its parent's paragraph without a blank line.
 function nestedListMeta(list: Parent, meta: TListState['meta']): TListState['meta'] {
-    return 'start' in meta && list.muya.options.fancyLists ? { ...meta, start: 1 } : meta;
+    return 'start' in meta && (list.muya.options.githubFormatting || list.muya.options.fancyLists) ? { ...meta, start: 1 } : meta;
 }
 
 // Under an upper-roman outermost list (an outline) a new sublist takes the

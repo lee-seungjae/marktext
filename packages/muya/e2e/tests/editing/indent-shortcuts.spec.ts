@@ -103,3 +103,59 @@ test.describe('macOS fixed shortcuts', () => {
         await expect.poll(() => getMarkdown(page)).toBe('- alpha\n- bravo\n');
     });
 });
+
+test('new ordered sublists restart at one without loosening the parent in GitHub mode', async ({ page }) => {
+    await page.evaluate(() => window.__e2e!.rebuildMuya({
+        githubFormatting: true,
+        githubParagraphBreaks: true,
+        preferLooseListItem: false,
+        tabSize: 4,
+    }));
+    const source = '1. a\n2. b\n3. c\n   1. d\n   2. e';
+    const lifted = '1. a\n2. b\n3. c\n4. d\n   1. e';
+    const cases = [
+        [source, 'd', 'Home Shift+Tab', lifted],
+        [source, 'd', 'End Control+[', lifted],
+        ['5. a\n6. b\n7. c', 'b', 'Home Tab', '5. a\n   1. b\n6. c'],
+        ['5. a\n6. b\n7. c', 'b', 'End Control+]', '5. a\n   1. b\n6. c'],
+        ['1. a\n   1. b\n   2. c\n   3. d\n   4. e', 'b', 'Home Shift+ArrowDown Shift+ArrowDown Shift+Tab', '1. a\n2. b\n3. c\n   1. d\n   2. e'],
+    ];
+    for (const [before, label, keys, after] of cases) {
+        await test.step(keys, async () => {
+            await page.evaluate(md => window.muya!.setContent(md, true), before);
+            await page.locator('.mu-paragraph-content').filter({ hasText: label }).click();
+            await page.evaluate(() => window.muya!.clearHistory());
+            for (const key of keys.split(' '))
+                await page.keyboard.press(key);
+            const markdown = () => page.evaluate(() => window.muya!.getMarkdown(true));
+            expect(await markdown()).toBe(after);
+            await expect(page.locator('ol.mu-tight-list')).toHaveCount(2);
+            await page.evaluate(() => window.muya!.undo());
+            expect(await markdown()).toBe(before);
+            await page.evaluate(() => window.muya!.redo());
+            expect(await markdown()).toBe(after);
+            await page.evaluate(md => window.muya!.setContent(md, true), after);
+            expect(await markdown()).toBe(after);
+            await expect(page.locator('ol.mu-tight-list')).toHaveCount(2);
+        });
+    }
+});
+
+test('joining an existing ordered sublist preserves its explicit start', async ({ page }) => {
+    await page.evaluate(() => {
+        window.__e2e!.rebuildMuya({
+            githubFormatting: true,
+            githubParagraphBreaks: true,
+            preferLooseListItem: false,
+            tabSize: 4,
+        });
+        window.muya!.setContent('1. a\n\n   5. b\n\n2. c', true);
+    });
+    await page.locator('.mu-paragraph-content').filter({ hasText: 'c' }).click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Tab');
+    const saved = await page.evaluate(() => window.muya!.getMarkdown(true));
+    expect(saved).toBe('1. a\n\n   5. b\n   6. c');
+    await page.evaluate(md => window.muya!.setContent(md, true), saved);
+    await expect(page.locator('ol ol')).toHaveAttribute('start', '5');
+});
